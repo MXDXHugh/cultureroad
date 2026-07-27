@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JobCard } from "@/components/JobCard";
 import { getOrganizationBySlug } from "@/db/repository";
+import { getPublicSiteUrl } from "@/lib/env";
 import { getDictionary } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function OrganizationPage({ params }: Props) {
   const name =
     locale === "en" && organization.nameEn ? organization.nameEn : organization.name;
   const verified = organization.verificationStatus === "verified";
+  const siteUrl = getPublicSiteUrl();
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -49,6 +51,25 @@ export default async function OrganizationPage({ params }: Props) {
     },
     description: organization.summary ?? undefined,
   };
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "CulturePath", item: siteUrl },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: dictionary.nav.organizations,
+        item: `${siteUrl}/organizations`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name,
+        item: `${siteUrl}/organizations/${organization.slug}`,
+      },
+    ],
+  };
 
   return (
     <main id="main-content" className="organization-page">
@@ -56,6 +77,12 @@ export default async function OrganizationPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbs).replace(/</g, "\\u003c"),
         }}
       />
       <div className="organization-cover" aria-hidden="true">

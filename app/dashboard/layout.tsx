@@ -1,9 +1,14 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { DashboardNav } from "@/components/DashboardNav";
 import { requireUser } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  robots: { index: false, follow: false, noarchive: true },
+};
 
 const linksByRole = {
   seeker: [
@@ -37,6 +42,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const [user, { locale }] = await Promise.all([requireUser("/dashboard"), getDictionary()]);
   const en = locale === "en";
   const links = linksByRole[user.role];
+  const localizedLinks = links.map(([label, href]) => [en ? dashboardEnglish(label) : label, href] as const);
 
   return (
     <main id="main-content" className="dashboard-shell">
@@ -61,14 +67,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               </small>
             </div>
           </div>
-          <nav aria-label={en ? "Dashboard navigation" : "工作台导航"}>
-            {links.map(([label, href], index) => (
-              <Link key={href} href={href}>
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                {en ? dashboardEnglish(label) : label}
-              </Link>
-            ))}
-          </nav>
+          <DashboardNav
+            label={en ? "Dashboard navigation" : "工作台导航"}
+            links={localizedLinks}
+          />
+          <Link className="dashboard-market-link" href="/jobs">
+            ← {en ? "Back to public job market" : "返回公共职位市场"}
+          </Link>
           <form action="/api/auth/sign-out" method="post">
             <button className="text-button" type="submit">
               ← {en ? "Sign out" : "退出登录"}

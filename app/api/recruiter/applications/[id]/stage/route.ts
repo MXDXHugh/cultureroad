@@ -2,6 +2,7 @@ import { applicationStageSchema } from "@/domain/applications";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser, requireOrganizationRole } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { emailLayout, notifyUser } from "@/lib/email";
 import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit } from "@/lib/security";
 
@@ -32,6 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       .first<{ stage: string; seekerUserId: string; organizationId: string; jobTitle: string }>();
     if (!application) throw new Error("not_found");
     await requireOrganizationRole(user.id, application.organizationId, ["owner", "admin", "recruiter"]);
+    const eventId = crypto.randomUUID();
     await db.batch([
       db
         .prepare("UPDATE applications SET stage = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -43,22 +45,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             visible_to_seeker, metadata_json)
            VALUES (?, ?, 'stage_changed', ?, ?, ?, 1, ?)`,
         )
-        .bind(crypto.randomUUID(), id, application.stage, parsed.data.stage, user.id, JSON.stringify({ reason: parsed.data.reason })),
-      db
-        .prepare(
-          `INSERT INTO notifications
-           (id, user_id, type, title, body, action_url, idempotency_key)
-           VALUES (?, ?, 'application_status', ?, ?, ?, ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          application.seekerUserId,
-          `申请状态更新：${application.jobTitle}`,
-          parsed.data.reason,
-          `/dashboard/seeker/applications/${id}`,
-          `application-stage:${id}:${parsed.data.stage}:${Date.now()}`,
-        ),
+        .bind(eventId, id, application.stage, parsed.data.stage, user.id, JSON.stringify({ reason: parsed.data.reason })),
     ]);
+    const actionPath = `/dashboard/seeker/applications/${id}`;
+    const actionUrl = new URL(actionPath, request.url).toString();
+    const subject = `申请状态更新：${application.jobTitle}`;
+    await notifyUser({
+      userId: application.seekerUserId,
+      type: "application_status",
+      subject,
+      text: `${parsed.data.reason}\n${actionUrl}`,
+      html: emailLayout(subject, parsed.data.reason, actionUrl),
+      actionUrl: actionPath,
+      idempotencyKey: `application-stage:${eventId}`,
+      preference: "application_updates",
+    });
     await writeAuditLog({
       request,
       actorUserId: user.id,

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthShell } from "@/components/AuthShell";
+import { BotChallenge } from "@/components/BotChallenge";
 import { getDictionary } from "@/lib/i18n";
 
 export const metadata: Metadata = {
@@ -16,6 +17,7 @@ export default async function RegisterPage({ searchParams }: Props) {
   const error = typeof params.error === "string" ? params.error : "";
   const { locale } = await getDictionary();
   const en = locale === "en";
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   return (
     <AuthShell
@@ -100,6 +102,7 @@ export default async function RegisterPage({ searchParams }: Props) {
             <Link href="/policies/privacy">{en ? "privacy policy" : "隐私政策"}</Link>.
           </span>
         </label>
+        {turnstileSiteKey && <BotChallenge siteKey={turnstileSiteKey} locale={locale} />}
         <button className="button button-accent auth-submit" type="submit">
           {en ? "Create account" : "创建账户"}
         </button>

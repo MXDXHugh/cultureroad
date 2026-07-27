@@ -1,13 +1,12 @@
 import {
   EMPLOYMENT_TYPES,
   EXPERIENCE_LEVELS,
-  JOB_FUNCTIONS,
-  ORGANIZATION_DISCIPLINES,
   PAY_PERIODS,
   WORK_MODES,
 } from "@/domain/catalog";
 import Link from "next/link";
 import type { JobSearchInput } from "@/db/repository";
+import type { TaxonomyOption } from "@/db/repository";
 import type { Dictionary, Locale } from "@/lib/i18n";
 
 export function JobFilters({
@@ -15,11 +14,15 @@ export function JobFilters({
   locale,
   filters,
   idPrefix = "desktop",
+  disciplines,
+  functions,
 }: {
   dictionary: Dictionary;
   locale: Locale;
   filters: JobSearchInput;
   idPrefix?: string;
+  disciplines: TaxonomyOption[];
+  functions: TaxonomyOption[];
 }) {
   const label = (zh: string, en: string) => (locale === "en" ? en : zh);
 
@@ -57,9 +60,9 @@ export function JobFilters({
           defaultValue={filters.discipline ?? ""}
         >
           <option value="">{dictionary.common.all}</option>
-          {ORGANIZATION_DISCIPLINES.map((item) => (
+          {disciplines.map((item) => (
             <option value={item.slug} key={item.id}>
-              {locale === "en" ? item.en : item.zh}
+              {locale === "en" ? item.nameEn : item.nameZh}
             </option>
           ))}
         </select>
@@ -72,9 +75,9 @@ export function JobFilters({
           defaultValue={filters.function ?? ""}
         >
           <option value="">{dictionary.common.all}</option>
-          {JOB_FUNCTIONS.map((item) => (
+          {functions.map((item) => (
             <option value={item.slug} key={item.id}>
-              {locale === "en" ? item.en : item.zh}
+              {locale === "en" ? item.nameEn : item.nameZh}
             </option>
           ))}
         </select>

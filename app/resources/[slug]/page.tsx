@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getResourceBySlug } from "@/db/repository";
+import { getPublicSiteUrl } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { getDictionary } from "@/lib/i18n";
 
@@ -36,6 +37,7 @@ export default async function ResourceArticlePage({ params }: Props) {
   if (!resource) notFound();
   const title = locale === "en" ? resource.titleEn : resource.titleZh;
   const body = locale === "en" ? resource.bodyEn : resource.bodyZh;
+  const siteUrl = getPublicSiteUrl();
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -43,6 +45,26 @@ export default async function ResourceArticlePage({ params }: Props) {
     datePublished: resource.publishedAt,
     author: { "@type": "Organization", name: resource.authorName },
     publisher: { "@type": "Organization", name: "CulturePath / 艺途" },
+    mainEntityOfPage: `${siteUrl}/resources/${resource.slug}`,
+  };
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "CulturePath", item: siteUrl },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: dictionary.nav.resources,
+        item: `${siteUrl}/resources`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: title,
+        item: `${siteUrl}/resources/${resource.slug}`,
+      },
+    ],
   };
 
   return (
@@ -51,6 +73,12 @@ export default async function ResourceArticlePage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbs).replace(/</g, "\\u003c"),
         }}
       />
       <article className="container single-prose resource-article">

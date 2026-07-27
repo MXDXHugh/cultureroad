@@ -8,6 +8,24 @@ export const seekerProfileSchema = z.object({
   bio: z.string().trim().min(40).max(2000),
   skills: z.string().trim().max(1000),
   languages: z.string().trim().max(500),
+  targetDisciplines: z.array(z.string().min(1).max(80)).max(18).default([]),
+  targetFunctions: z.array(z.string().min(1).max(80)).max(18).default([]),
+  workModes: z.array(z.enum(["onsite", "hybrid", "remote"])).max(3).default([]),
+  employmentTypes: z
+    .array(
+      z.enum([
+        "full_time",
+        "part_time",
+        "fixed_term",
+        "contract",
+        "temporary",
+        "seasonal",
+        "freelance",
+        "paid_internship",
+      ]),
+    )
+    .max(8)
+    .default([]),
   workAuthorization: z.string().trim().max(500),
   availableFrom: z.string().optional().default(""),
   websiteUrl: z.string().url().max(500).optional().or(z.literal("")),

@@ -4,6 +4,7 @@ import type { Dictionary } from "@/lib/i18n";
 export function SiteFooter({ dictionary }: { dictionary: Dictionary }) {
   const links = [
     [dictionary.footer.about, "/about"],
+    [dictionary.nav.opportunities, "/opportunities"],
     [dictionary.footer.eligibility, "/policies/eligibility"],
     [dictionary.footer.salary, "/policies/pay-transparency"],
     [dictionary.footer.accessibility, "/accessibility"],

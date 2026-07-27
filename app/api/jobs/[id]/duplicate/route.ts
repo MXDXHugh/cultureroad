@@ -19,8 +19,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const newId = crypto.randomUUID();
     const newTitle = `${source.title}（副本）`;
     const newSlug = `${slugify(newTitle)}-${newId.slice(0, 6)}`;
-    await db
-      .prepare(
+    await db.batch([
+      db.prepare(
         `INSERT INTO jobs
          (id, slug, organization_id, created_by_user_id, title, language, function_id,
           employment_type, experience_level, vacancy_count, country, city, address,
@@ -40,8 +40,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           accessibility_support, edi_statement, 'draft', 0
          FROM jobs WHERE id = ?`,
       )
-      .bind(newId, newSlug, user.id, newTitle, id)
-      .run();
+        .bind(newId, newSlug, user.id, newTitle, id),
+      db
+        .prepare(
+          `INSERT INTO job_status_events
+           (id, job_id, from_status, to_status, actor_user_id, reason)
+           VALUES (?, ?, NULL, 'draft', ?, 'duplicated_from_existing_job')`,
+        )
+        .bind(crypto.randomUUID(), newId, user.id),
+    ]);
     await writeAuditLog({
       request,
       actorUserId: user.id,

@@ -1,5 +1,6 @@
 import { ensureDatabase } from "@/db/bootstrap";
 import Image from "next/image";
+import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { getDictionary } from "@/lib/i18n";
@@ -67,7 +68,8 @@ export default async function ResumesPage({ searchParams }: Props) {
         <p>{en ? "Private by default · authorized access only" : "默认私密 · 仅限获授权访问"}</p>
       </header>
       {params.uploaded === "1" && <div className="status-message" role="status">{en ? "Resume uploaded." : "简历已上传。"}</div>}
-      {params.portfolio === "1" && <div className="status-message" role="status">{en ? "Portfolio item saved." : "作品集条目已保存。"}</div>}
+      {typeof params.updated === "string" && <div className="status-message" role="status">{en ? "Resume changes saved." : "简历变更已保存。"}</div>}
+      {typeof params.portfolio === "string" && <div className="status-message" role="status">{en ? "Portfolio changes saved." : "作品集变更已保存。"}</div>}
       {error && <div className="status-message status-message-error" role="alert">{error}</div>}
 
       <section className="dashboard-panel">
@@ -88,7 +90,7 @@ export default async function ResumesPage({ searchParams }: Props) {
             <input type="checkbox" name="isDefault" defaultChecked />
             <span>{en ? "Use as default resume" : "设为默认简历"}</span>
           </label>
-          <button className="button button-dark" type="submit">{en ? "Upload privately" : "私密上传"}</button>
+          <SubmitButton pendingLabel={en ? "Uploading…" : "上传中…"}>{en ? "Upload privately" : "私密上传"}</SubmitButton>
         </form>
       </section>
 
@@ -108,9 +110,53 @@ export default async function ResumesPage({ searchParams }: Props) {
                   </h3>
                   <p>{resume.originalName} · {(resume.sizeBytes / 1024).toFixed(0)} KB · {formatDate(resume.createdAt, locale)}</p>
                 </div>
-                <a className="arrow-link" href={`/api/private-files/resumes/${resume.id}`}>
-                  {en ? "Secure view" : "安全查看"} →
-                </a>
+                <div className="resume-actions">
+                  <a className="arrow-link" href={`/api/private-files/resumes/${resume.id}`}>
+                    {en ? "Secure view" : "安全查看"} →
+                  </a>
+                  <form action="/api/seeker/resumes" method="post" className="inline-action-form">
+                    <input type="hidden" name="operation" value="rename" />
+                    <input type="hidden" name="resumeId" value={resume.id} />
+                    <label className="sr-only" htmlFor={`resume-name-${resume.id}`}>{en ? "Rename resume" : "重命名简历"}</label>
+                    <input id={`resume-name-${resume.id}`} name="name" defaultValue={resume.name} minLength={2} required />
+                    <button className="text-button" type="submit">{en ? "Rename" : "重命名"}</button>
+                  </form>
+                  {!resume.isDefault && (
+                    <form action="/api/seeker/resumes" method="post">
+                      <input type="hidden" name="operation" value="set_default" />
+                      <input type="hidden" name="resumeId" value={resume.id} />
+                      <button className="text-button" type="submit">{en ? "Make default" : "设为默认"}</button>
+                    </form>
+                  )}
+                  <details className="inline-details">
+                    <summary>{en ? "Replace PDF" : "替换 PDF"}</summary>
+                    <form action="/api/seeker/resumes" method="post" encType="multipart/form-data" className="inline-upload-form compact-form">
+                      <input type="hidden" name="operation" value="replace" />
+                      <input type="hidden" name="resumeId" value={resume.id} />
+                      <div className="form-field">
+                        <label htmlFor={`replace-name-${resume.id}`}>{en ? "Version name" : "版本名称"}</label>
+                        <input id={`replace-name-${resume.id}`} name="name" defaultValue={resume.name} required />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor={`replace-file-${resume.id}`}>{en ? "New PDF" : "新 PDF 文件"}</label>
+                        <input id={`replace-file-${resume.id}`} name="file" type="file" accept="application/pdf,.pdf" required />
+                      </div>
+                      <button className="button button-outline" type="submit">{en ? "Replace securely" : "安全替换"}</button>
+                    </form>
+                  </details>
+                  <details className="inline-details danger-details">
+                    <summary>{en ? "Delete" : "删除"}</summary>
+                    <form action="/api/seeker/resumes" method="post">
+                      <input type="hidden" name="operation" value="delete" />
+                      <input type="hidden" name="resumeId" value={resume.id} />
+                      <label className="checkbox-row">
+                        <input type="checkbox" name="confirm" required />
+                        <span>{en ? "Confirm deletion of this unsubmitted resume." : "确认删除这份未随正式申请提交的简历。"}</span>
+                      </label>
+                      <button className="button button-outline" type="submit">{en ? "Delete resume" : "删除简历"}</button>
+                    </form>
+                  </details>
+                </div>
               </li>
             ))}
           </ul>
@@ -128,6 +174,7 @@ export default async function ResumesPage({ searchParams }: Props) {
           <span>{portfolio.results.length}</span>
         </div>
         <form className="dashboard-form compact-form" action="/api/seeker/portfolio" method="post" encType="multipart/form-data">
+          <input type="hidden" name="operation" value="create" />
           <div className="form-row">
             <div className="form-field">
               <label htmlFor="portfolioTitle">{en ? "Project title" : "项目标题"}</label>
@@ -171,11 +218,11 @@ export default async function ResumesPage({ searchParams }: Props) {
             <label htmlFor="portfolioExternal">{en ? "External project URL" : "外部项目链接"}</label>
             <input id="portfolioExternal" name="externalUrl" type="url" />
           </div>
-          <button className="button button-dark" type="submit">{en ? "Add portfolio item" : "添加作品集条目"}</button>
+          <SubmitButton pendingLabel={en ? "Saving…" : "保存中…"}>{en ? "Add portfolio item" : "添加作品集条目"}</SubmitButton>
         </form>
         {portfolio.results.length ? (
           <div className="portfolio-grid">
-            {portfolio.results.map((item) => {
+            {portfolio.results.map((item, index) => {
               const hasImage = safeList(item.imageKeysJson).length > 0;
               return (
                 <article className="portfolio-item" key={item.id}>
@@ -195,7 +242,33 @@ export default async function ResumesPage({ searchParams }: Props) {
                   <div className="review-actions">
                     {item.externalUrl ? <a className="arrow-link" href={item.externalUrl} target="_blank" rel="noreferrer">{en ? "Project" : "项目链接"} ↗</a> : null}
                     {item.videoUrl ? <a className="arrow-link" href={item.videoUrl} target="_blank" rel="noreferrer">{en ? "Video" : "视频"} ↗</a> : null}
+                    <form action="/api/seeker/portfolio" method="post">
+                      <input type="hidden" name="operation" value="move_up" />
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <button className="text-button" type="submit" disabled={index === 0}>
+                        {en ? "Move up" : "上移"}
+                      </button>
+                    </form>
+                    <form action="/api/seeker/portfolio" method="post">
+                      <input type="hidden" name="operation" value="move_down" />
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <button className="text-button" type="submit" disabled={index === portfolio.results.length - 1}>
+                        {en ? "Move down" : "下移"}
+                      </button>
+                    </form>
                   </div>
+                  <details className="inline-details danger-details">
+                    <summary>{en ? "Delete item" : "删除条目"}</summary>
+                    <form action="/api/seeker/portfolio" method="post">
+                      <input type="hidden" name="operation" value="delete" />
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <label className="checkbox-row">
+                        <input type="checkbox" name="confirm" required />
+                        <span>{en ? "Confirm deletion, including its private image." : "确认删除条目及其私有图片。"}</span>
+                      </label>
+                      <button className="button button-outline" type="submit">{en ? "Delete item" : "删除条目"}</button>
+                    </form>
+                  </details>
                 </article>
               );
             })}

@@ -18,13 +18,22 @@ export async function POST(request: Request) {
       bio: formString(form, "bio"),
       skills: formString(form, "skills"),
       languages: formString(form, "languages"),
+      targetDisciplines: formStrings(form, "targetDisciplines"),
+      targetFunctions: formStrings(form, "targetFunctions"),
+      workModes: formStrings(form, "workModes"),
+      employmentTypes: formStrings(form, "employmentTypes"),
       workAuthorization: formString(form, "workAuthorization"),
       availableFrom: formString(form, "availableFrom"),
       websiteUrl: formString(form, "websiteUrl"),
       visibility: formString(form, "visibility"),
     });
     if (!parsed.success) {
-      return redirectError(request, "/dashboard/seeker/profile", parsed.error.issues[0]?.message ?? "请检查档案信息。");
+      return redirectError(
+        request,
+        "/dashboard/seeker/profile",
+        parsed.error.issues[0]?.message ?? "请检查档案信息。",
+        String(parsed.error.issues[0]?.path[0] ?? ""),
+      );
     }
     const db = await ensureDatabase();
     await db.batch([
@@ -34,8 +43,10 @@ export async function POST(request: Request) {
       db
         .prepare(
           `UPDATE seeker_profiles SET professional_title = ?, country = ?, city = ?, bio = ?,
-           skills_json = ?, languages_json = ?, work_authorization = ?, available_from = ?,
-           website_url = ?, visibility = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+           skills_json = ?, languages_json = ?, target_disciplines_json = ?,
+           target_functions_json = ?, work_modes_json = ?, employment_types_json = ?,
+           work_authorization = ?, available_from = ?, website_url = ?, visibility = ?,
+           updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
         )
         .bind(
           parsed.data.professionalTitle,
@@ -44,6 +55,10 @@ export async function POST(request: Request) {
           parsed.data.bio,
           JSON.stringify(toList(parsed.data.skills)),
           JSON.stringify(toList(parsed.data.languages)),
+          JSON.stringify(parsed.data.targetDisciplines),
+          JSON.stringify(parsed.data.targetFunctions),
+          JSON.stringify(parsed.data.workModes),
+          JSON.stringify(parsed.data.employmentTypes),
           parsed.data.workAuthorization,
           parsed.data.availableFrom || null,
           parsed.data.websiteUrl || null,
@@ -63,6 +78,14 @@ export async function POST(request: Request) {
   } catch {
     return redirectError(request, "/dashboard/seeker/profile", "档案暂时无法保存。");
   }
+}
+
+function formStrings(form: FormData, key: string) {
+  return form
+    .getAll(key)
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.trim())
+    .filter(Boolean);
 }
 
 function toList(value: string) {

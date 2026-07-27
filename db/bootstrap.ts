@@ -68,6 +68,38 @@ const schemaStatements = [
     FOREIGN KEY(organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
   )`,
+  `CREATE INDEX IF NOT EXISTS organization_members_user_idx
+   ON organization_members(user_id)`,
+  `CREATE TABLE IF NOT EXISTS organization_member_events (
+    id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, member_user_id TEXT,
+    actor_user_id TEXT NOT NULL, event_type TEXT NOT NULL, from_role TEXT, to_role TEXT,
+    reason TEXT, metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(organization_id) REFERENCES organizations(id),
+    FOREIGN KEY(member_user_id) REFERENCES users(id),
+    FOREIGN KEY(actor_user_id) REFERENCES users(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS organization_member_events_org_idx
+   ON organization_member_events(organization_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS organization_member_events_member_idx
+   ON organization_member_events(member_user_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS organization_join_requests (
+    id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, requester_user_id TEXT NOT NULL,
+    requested_role TEXT NOT NULL DEFAULT 'recruiter', message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', reviewed_by_user_id TEXT, review_reason TEXT,
+    reviewed_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+    FOREIGN KEY(requester_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(reviewed_by_user_id) REFERENCES users(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS organization_join_requests_pending_unique
+   ON organization_join_requests(organization_id, requester_user_id) WHERE status = 'pending'`,
+  `CREATE INDEX IF NOT EXISTS organization_join_requests_org_status_idx
+   ON organization_join_requests(organization_id, status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS organization_join_requests_user_idx
+   ON organization_join_requests(requester_user_id, status)`,
   `CREATE TABLE IF NOT EXISTS organization_invites (
     id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL,
     token_hash TEXT NOT NULL UNIQUE, invited_by_user_id TEXT NOT NULL, expires_at TEXT NOT NULL,
@@ -81,6 +113,10 @@ const schemaStatements = [
     reviewed_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE INDEX IF NOT EXISTS org_verification_status_idx
+   ON organization_verification_requests(status, submitted_at)`,
+  `CREATE INDEX IF NOT EXISTS org_verification_org_idx
+   ON organization_verification_requests(organization_id)`,
   `CREATE TABLE IF NOT EXISTS organization_verification_documents (
     id TEXT PRIMARY KEY, request_id TEXT NOT NULL, storage_key TEXT NOT NULL,
     original_name TEXT NOT NULL, mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL,
@@ -109,12 +145,45 @@ const schemaStatements = [
     CHECK(status NOT IN ('published','scheduled') OR (salary_min IS NOT NULL AND salary_max IS NOT NULL AND currency IS NOT NULL AND pay_period IS NOT NULL))
   )`,
   `CREATE INDEX IF NOT EXISTS jobs_public_search_idx ON jobs(status, published_at, application_deadline)`,
+  `CREATE INDEX IF NOT EXISTS jobs_org_status_idx ON jobs(organization_id, status)`,
+  `CREATE INDEX IF NOT EXISTS jobs_function_idx ON jobs(function_id)`,
   `CREATE INDEX IF NOT EXISTS jobs_location_mode_idx ON jobs(country, city, work_mode)`,
+  `CREATE INDEX IF NOT EXISTS jobs_salary_idx
+   ON jobs(currency, pay_period, salary_min, salary_max)`,
   `CREATE TABLE IF NOT EXISTS job_status_events (
     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, from_status TEXT, to_status TEXT NOT NULL,
     actor_user_id TEXT, reason TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS job_form_autosaves (
+    user_id TEXT PRIMARY KEY, organization_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS job_form_autosaves_org_idx
+   ON job_form_autosaves(organization_id)`,
+  `CREATE TABLE IF NOT EXISTS job_disciplines (
+    job_id TEXT NOT NULL, discipline_id TEXT NOT NULL,
+    PRIMARY KEY(job_id, discipline_id),
+    FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    FOREIGN KEY(discipline_id) REFERENCES disciplines(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS job_disciplines_discipline_idx
+   ON job_disciplines(discipline_id)`,
+  `CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name_zh TEXT NOT NULL, name_en TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS job_tags (
+    job_id TEXT NOT NULL, tag_id TEXT NOT NULL,
+    PRIMARY KEY(job_id, tag_id),
+    FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    FOREIGN KEY(tag_id) REFERENCES tags(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS job_tags_tag_idx ON job_tags(tag_id)`,
   `CREATE TABLE IF NOT EXISTS screening_questions (
     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, prompt TEXT NOT NULL,
     response_type TEXT NOT NULL DEFAULT 'short_text', is_required INTEGER NOT NULL DEFAULT 0,
@@ -127,6 +196,8 @@ const schemaStatements = [
     is_default INTEGER NOT NULL DEFAULT 0, deleted_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS resumes_one_default_per_user
+   ON resumes(user_id) WHERE is_default = 1 AND deleted_at IS NULL`,
   `CREATE TABLE IF NOT EXISTS portfolio_items (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, role TEXT, year INTEGER,
     description TEXT, skills_json TEXT NOT NULL DEFAULT '[]', image_keys_json TEXT NOT NULL DEFAULT '[]',
@@ -146,12 +217,16 @@ const schemaStatements = [
     is_active INTEGER NOT NULL DEFAULT 1, last_sent_at TEXT, next_run_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE INDEX IF NOT EXISTS job_alerts_due_idx ON job_alerts(is_active, next_run_at)`,
   `CREATE TABLE IF NOT EXISTS applications (
     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, seeker_user_id TEXT NOT NULL, resume_id TEXT,
     cover_letter TEXT, status TEXT NOT NULL DEFAULT 'draft', stage TEXT NOT NULL DEFAULT 'new',
     submitted_at TEXT, withdrawn_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(seeker_user_id, job_id)
   )`,
+  `CREATE INDEX IF NOT EXISTS applications_job_stage_idx ON applications(job_id, stage)`,
+  `CREATE INDEX IF NOT EXISTS applications_seeker_status_idx
+   ON applications(seeker_user_id, status)`,
   `CREATE TABLE IF NOT EXISTS application_events (
     id TEXT PRIMARY KEY, application_id TEXT NOT NULL, event_type TEXT NOT NULL, from_value TEXT,
     to_value TEXT, actor_user_id TEXT, visible_to_seeker INTEGER NOT NULL DEFAULT 1,
@@ -195,12 +270,29 @@ const schemaStatements = [
     reason TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS featured_placements (
+    id TEXT PRIMARY KEY, job_id TEXT NOT NULL, starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL, order_id TEXT, status TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS featured_active_idx
+   ON featured_placements(status, starts_at, ends_at)`,
   `CREATE TABLE IF NOT EXISTS resources (
     id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title_zh TEXT NOT NULL, title_en TEXT NOT NULL,
     excerpt_zh TEXT NOT NULL, excerpt_en TEXT NOT NULL, body_zh TEXT NOT NULL, body_en TEXT NOT NULL,
     author_name TEXT NOT NULL, status TEXT NOT NULL, published_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS opportunity_listings (
+    id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, organization_id TEXT,
+    status TEXT NOT NULL, feature_enabled INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(organization_id) REFERENCES organizations(id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS opportunities_type_status_idx
+   ON opportunity_listings(type, status)`,
   `CREATE TABLE IF NOT EXISTS feature_flags (
     key TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, config_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -241,6 +333,140 @@ const schemaStatements = [
     refund_amount INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TRIGGER IF NOT EXISTS jobs_publish_guard_insert
+   BEFORE INSERT ON jobs
+   WHEN NEW.status IN ('published', 'scheduled')
+   BEGIN
+     SELECT CASE WHEN NEW.salary_min IS NULL OR NEW.salary_max IS NULL
+       OR NEW.currency IS NULL OR NEW.pay_period IS NULL
+       THEN RAISE(ABORT, 'published_job_salary_required') END;
+     SELECT CASE WHEN datetime(NEW.application_deadline) <= datetime(COALESCE(NEW.published_at, CURRENT_TIMESTAMP))
+       THEN RAISE(ABORT, 'published_job_deadline_invalid') END;
+     SELECT CASE WHEN NOT EXISTS (
+       SELECT 1 FROM organizations o
+       WHERE o.id = NEW.organization_id AND o.verification_status = 'verified'
+         AND o.deleted_at IS NULL
+     ) THEN RAISE(ABORT, 'published_job_requires_verified_organization') END;
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS jobs_publish_guard_update
+   BEFORE UPDATE OF status, salary_min, salary_max, currency, pay_period,
+     application_deadline, published_at, organization_id ON jobs
+   WHEN NEW.status IN ('published', 'scheduled')
+   BEGIN
+     SELECT CASE WHEN NEW.salary_min IS NULL OR NEW.salary_max IS NULL
+       OR NEW.currency IS NULL OR NEW.pay_period IS NULL
+       THEN RAISE(ABORT, 'published_job_salary_required') END;
+     SELECT CASE WHEN datetime(NEW.application_deadline) <= datetime(COALESCE(NEW.published_at, CURRENT_TIMESTAMP))
+       THEN RAISE(ABORT, 'published_job_deadline_invalid') END;
+     SELECT CASE WHEN NOT EXISTS (
+       SELECT 1 FROM organizations o
+       WHERE o.id = NEW.organization_id AND o.verification_status = 'verified'
+         AND o.deleted_at IS NULL
+     ) THEN RAISE(ABORT, 'published_job_requires_verified_organization') END;
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS applications_private_data_guard_insert
+   BEFORE INSERT ON applications
+   BEGIN
+     SELECT CASE WHEN NOT EXISTS (
+       SELECT 1 FROM users u
+       WHERE u.id = NEW.seeker_user_id AND u.role = 'seeker'
+         AND u.status = 'active'
+     ) THEN RAISE(ABORT, 'application_requires_active_seeker') END;
+     SELECT CASE WHEN NEW.resume_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM resumes r
+       WHERE r.id = NEW.resume_id AND r.user_id = NEW.seeker_user_id
+         AND r.deleted_at IS NULL
+     ) THEN RAISE(ABORT, 'application_resume_not_owned') END;
+     SELECT CASE WHEN NEW.status = 'submitted' AND NOT EXISTS (
+       SELECT 1 FROM jobs j
+       WHERE j.id = NEW.job_id AND j.status = 'published'
+         AND j.application_method = 'internal'
+         AND datetime(j.application_deadline) > datetime('now')
+     ) THEN RAISE(ABORT, 'application_job_not_accepting') END;
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS applications_private_data_guard_update
+   BEFORE UPDATE OF status, resume_id, seeker_user_id, job_id ON applications
+   BEGIN
+     SELECT CASE WHEN NEW.resume_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM resumes r
+       WHERE r.id = NEW.resume_id AND r.user_id = NEW.seeker_user_id
+         AND r.deleted_at IS NULL
+     ) THEN RAISE(ABORT, 'application_resume_not_owned') END;
+     SELECT CASE WHEN NEW.status = 'submitted' AND NOT EXISTS (
+       SELECT 1 FROM jobs j
+       WHERE j.id = NEW.job_id AND j.status = 'published'
+         AND j.application_method = 'internal'
+         AND datetime(j.application_deadline) > datetime('now')
+     ) THEN RAISE(ABORT, 'application_job_not_accepting') END;
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS organization_members_keep_owner_update
+   BEFORE UPDATE OF role ON organization_members
+   WHEN OLD.role = 'owner' AND NEW.role <> 'owner'
+     AND (SELECT COUNT(*) FROM organization_members
+          WHERE organization_id = OLD.organization_id AND role = 'owner'
+            AND accepted_at IS NOT NULL) <= 1
+   BEGIN
+     SELECT RAISE(ABORT, 'organization_requires_owner');
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS organization_members_keep_owner_delete
+   BEFORE DELETE ON organization_members
+   WHEN OLD.role = 'owner'
+     AND (SELECT COUNT(*) FROM organization_members
+          WHERE organization_id = OLD.organization_id AND role = 'owner'
+            AND accepted_at IS NOT NULL) <= 1
+   BEGIN
+     SELECT RAISE(ABORT, 'organization_requires_owner');
+   END`,
+  ...["INSERT", "UPDATE"].map(
+    (operation) => `CREATE TRIGGER IF NOT EXISTS jobs_status_guard_${operation.toLowerCase()}
+     BEFORE ${operation}${operation === "UPDATE" ? " OF status" : ""} ON jobs
+     WHEN NEW.status NOT IN ('draft','submitted','under_review','changes_requested',
+       'approved','scheduled','published','paused','closed','expired','archived',
+       'rejected','suspended')
+     BEGIN SELECT RAISE(ABORT, 'invalid_job_status'); END`,
+  ),
+  ...["INSERT", "UPDATE"].map(
+    (operation) => `CREATE TRIGGER IF NOT EXISTS jobs_positive_salary_guard_${operation.toLowerCase()}
+     BEFORE ${operation}${operation === "UPDATE" ? " OF status, salary_min, salary_max" : ""} ON jobs
+     WHEN NEW.status IN ('published','scheduled')
+       AND (NEW.salary_min <= 0 OR NEW.salary_max <= 0 OR NEW.salary_min > NEW.salary_max)
+     BEGIN SELECT RAISE(ABORT, 'published_job_positive_salary_required'); END`,
+  ),
+  ...["INSERT", "UPDATE"].map(
+    (operation) => `CREATE TRIGGER IF NOT EXISTS organizations_status_guard_${operation.toLowerCase()}
+     BEFORE ${operation}${operation === "UPDATE" ? " OF verification_status" : ""} ON organizations
+     WHEN NEW.verification_status NOT IN
+       ('not_submitted','pending','needs_information','verified','rejected','suspended')
+     BEGIN SELECT RAISE(ABORT, 'invalid_organization_verification_status'); END`,
+  ),
+  ...["INSERT", "UPDATE"].map(
+    (operation) => `CREATE TRIGGER IF NOT EXISTS organization_members_role_guard_${operation.toLowerCase()}
+     BEFORE ${operation}${operation === "UPDATE" ? " OF role" : ""} ON organization_members
+     WHEN NEW.role NOT IN ('owner','admin','recruiter','viewer')
+     BEGIN SELECT RAISE(ABORT, 'invalid_organization_member_role'); END`,
+  ),
+  ...["INSERT", "UPDATE"].map(
+    (operation) => `CREATE TRIGGER IF NOT EXISTS applications_state_guard_${operation.toLowerCase()}
+     BEFORE ${operation}${operation === "UPDATE" ? " OF status, stage" : ""} ON applications
+     WHEN NEW.status NOT IN ('draft','submitted','withdrawn')
+       OR NEW.stage NOT IN ('new','reviewing','shortlisted','interview','offer',
+         'hired','rejected','withdrawn')
+     BEGIN SELECT RAISE(ABORT, 'invalid_application_state'); END`,
+  ),
+  ...[
+    "job_status_events",
+    "application_events",
+    "moderation_events",
+    "organization_member_events",
+    "audit_logs",
+  ].flatMap((table) => [
+    `CREATE TRIGGER IF NOT EXISTS ${table}_append_only_update
+     BEFORE UPDATE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${table}_append_only'); END`,
+    `CREATE TRIGGER IF NOT EXISTS ${table}_append_only_delete
+     BEFORE DELETE ON ${table}
+     BEGIN SELECT RAISE(ABORT, '${table}_append_only'); END`,
+  ]),
 ];
 
 export async function ensureDatabase() {
@@ -278,6 +504,19 @@ async function seedCatalogAndDemoContent(db: D1Database) {
         .bind(item.id, item.slug, item.zh, item.en, item.order),
     );
   }
+  statements.push(
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO users
+         (id, email, role, status, email_verified_at)
+         VALUES ('system-demo', 'demo-system@culturepath.invalid', 'admin', 'active', CURRENT_TIMESTAMP)`,
+      ),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO user_profiles (user_id, display_name)
+         VALUES ('system-demo', 'CulturePath Demo System')`,
+      ),
+  );
   for (const organization of DEMO_ORGANIZATIONS) {
     statements.push(
       db

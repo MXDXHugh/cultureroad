@@ -1,6 +1,8 @@
+import { canTransitionJob, type JobStatus } from "@/domain/jobs";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { emailLayout, notifyUser } from "@/lib/email";
 import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit } from "@/lib/security";
 
@@ -32,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       )
       .bind(id)
       .first<{
-        status: string; organizationId: string; createdByUserId: string; salaryMin: number | null;
+        status: JobStatus; organizationId: string; createdByUserId: string; salaryMin: number | null;
         salaryMax: number | null; currency: string | null; payPeriod: string | null;
         deadline: string; organizationVerification: string;
       }>();
@@ -55,7 +57,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       )
       .bind(id)
       .first<{ id: string }>();
-    const next = targetStatus[action];
+    const reviewStart: JobStatus = job.status === "submitted" ? "under_review" : job.status;
+    const decisionStatus: JobStatus =
+      action === "approve" ? "approved" : targetStatus[action];
+    const sequence: JobStatus[] =
+      action === "approve" ? [reviewStart, "approved", "published"] : [reviewStart, decisionStatus];
+    const transitions: Array<{ from: JobStatus; to: JobStatus }> = [];
+    let cursor = job.status;
+    for (const nextStatus of sequence) {
+      if (cursor === nextStatus) continue;
+      if (!canTransitionJob(cursor, nextStatus)) throw new Error("illegal_transition");
+      transitions.push({ from: cursor, to: nextStatus });
+      cursor = nextStatus;
+    }
+    const next = cursor;
     const publishedAt = action === "approve" ? new Date().toISOString() : null;
     const statements = [
       db
@@ -64,28 +79,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
            updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         )
         .bind(next, publishedAt, id),
-      db
-        .prepare(
-          `INSERT INTO job_status_events
-           (id, job_id, from_status, to_status, actor_user_id, reason)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(crypto.randomUUID(), id, job.status, next, admin.id, reason),
-      db
-        .prepare(
-          `INSERT INTO notifications
-           (id, user_id, type, title, body, action_url, idempotency_key)
-           VALUES (?, ?, 'job_review', ?, ?, ?, ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          job.createdByUserId,
-          `职位审核结果：${next}`,
-          reason,
-          `/dashboard/recruiter/jobs/${id}/preview`,
-          `job-review:${id}:${action}:${Date.now()}`,
-        ),
     ];
+    for (const transition of transitions) {
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO job_status_events
+             (id, job_id, from_status, to_status, actor_user_id, reason)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            crypto.randomUUID(),
+            id,
+            transition.from,
+            transition.to,
+            admin.id,
+            reason,
+          ),
+      );
+    }
     if (moderation) {
       statements.push(
         db
@@ -104,6 +116,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       );
     }
     await db.batch(statements);
+    const actionPath = `/dashboard/recruiter/jobs/${id}/preview`;
+    const actionUrl = new URL(actionPath, request.url).toString();
+    const subject = `职位审核结果：${next}`;
+    await notifyUser({
+      userId: job.createdByUserId,
+      type: "job_review",
+      subject,
+      text: `${reason}\n${actionUrl}`,
+      html: emailLayout(subject, reason, actionUrl),
+      actionUrl: actionPath,
+      idempotencyKey: `job-review:${id}:${action}:${transitions.at(-1)?.to ?? next}`,
+    });
     await writeAuditLog({
       request,
       actorUserId: admin.id,

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/components/SubmitButton";
 import { ensureDatabase } from "@/db/bootstrap";
 import { getJobById } from "@/db/repository";
 import { requireUser } from "@/lib/auth";
@@ -52,6 +53,7 @@ export default async function NewApplicationPage({ searchParams }: Props) {
     .bind(existing?.id ?? "", job.id)
     .all<{ id: string; prompt: string; responseType: string; isRequired: number; answer: string | null }>();
   const error = typeof params.error === "string" ? params.error : "";
+  const errorField = typeof params.field === "string" ? params.field : "";
 
   if (existing?.status === "submitted") {
     return (
@@ -110,19 +112,27 @@ export default async function NewApplicationPage({ searchParams }: Props) {
             </div>
             <div className="form-field">
               <label htmlFor="resumeId">{en ? "Resume version" : "简历版本"}</label>
-              <select id="resumeId" name="resumeId" defaultValue={existing?.resumeId ?? resumes.results[0]?.id} required>
+              <select
+                id="resumeId"
+                name="resumeId"
+                defaultValue={existing?.resumeId ?? resumes.results[0]?.id}
+                required
+                aria-invalid={errorField === "resumeId"}
+                aria-describedby={errorField === "resumeId" ? "resumeId-error" : undefined}
+              >
                 {resumes.results.map((resume) => (
                   <option value={resume.id} key={resume.id}>
                     {resume.name} {resume.isDefault ? (en ? "(default)" : "（默认）") : ""}
                   </option>
                 ))}
               </select>
+              {error && errorField === "resumeId" && <small className="field-error" id="resumeId-error">{error}</small>}
             </div>
           </section>
           {questions.results.length > 0 && (
             <section className="form-section">
               <div className="form-section-heading">
-                <span>03</span>
+                <span>02</span>
                 <div>
                   <h2>{en ? "Role-specific questions" : "职位筛选问题"}</h2>
                   <p>{en ? "These questions passed the platform's sensitive-information checks." : "这些问题已通过平台敏感信息检查。"}</p>
@@ -131,19 +141,39 @@ export default async function NewApplicationPage({ searchParams }: Props) {
               {questions.results.map((question) => (
                 <div className="form-field" key={question.id}>
                   <label htmlFor={`question-${question.id}`}>{question.prompt}</label>
-                  <textarea
-                    id={`question-${question.id}`}
-                    name={`question:${question.id}`}
-                    defaultValue={question.answer ?? ""}
-                    required={Boolean(question.isRequired)}
-                  />
+                  {question.responseType === "yes_no" ? (
+                    <select
+                      id={`question-${question.id}`}
+                      name={`question:${question.id}`}
+                      defaultValue={question.answer ?? ""}
+                      required={Boolean(question.isRequired)}
+                    >
+                      <option value="">{en ? "Select" : "请选择"}</option>
+                      <option value="yes">{en ? "Yes" : "是"}</option>
+                      <option value="no">{en ? "No" : "否"}</option>
+                    </select>
+                  ) : question.responseType === "short_text" ? (
+                    <input
+                      id={`question-${question.id}`}
+                      name={`question:${question.id}`}
+                      defaultValue={question.answer ?? ""}
+                      required={Boolean(question.isRequired)}
+                    />
+                  ) : (
+                    <textarea
+                      id={`question-${question.id}`}
+                      name={`question:${question.id}`}
+                      defaultValue={question.answer ?? ""}
+                      required={Boolean(question.isRequired)}
+                    />
+                  )}
                 </div>
               ))}
             </section>
           )}
           <section className="form-section">
             <div className="form-section-heading">
-              <span>02</span>
+              <span>03</span>
               <div>
                 <h2>{en ? "Short cover letter" : "简短求职信"}</h2>
                 <p>{en ? "Focus on relevant experience and motivation. Do not include unrelated sensitive information." : "请聚焦相关经验与动机，不要填写与工作无关的敏感信息。"}</p>
@@ -151,13 +181,22 @@ export default async function NewApplicationPage({ searchParams }: Props) {
             </div>
             <div className="form-field">
               <label htmlFor="coverLetter">{en ? "Cover letter" : "求职信"}</label>
-              <textarea id="coverLetter" name="coverLetter" defaultValue={existing?.coverLetter ?? ""} minLength={40} required />
+              <textarea
+                id="coverLetter"
+                name="coverLetter"
+                defaultValue={existing?.coverLetter ?? ""}
+                minLength={40}
+                required
+                aria-invalid={errorField === "coverLetter"}
+                aria-describedby={errorField === "coverLetter" ? "coverLetter-error" : undefined}
+              />
+              {error && errorField === "coverLetter" && <small className="field-error" id="coverLetter-error">{error}</small>}
             </div>
           </section>
           <div className="form-submit-row">
-            <button className="button button-accent" type="submit">
+            <SubmitButton className="button button-accent" pendingLabel={en ? "Saving draft…" : "正在保存草稿…"}>
               {en ? "Save draft and preview" : "保存草稿并预览"}
-            </button>
+            </SubmitButton>
             <span>{en ? "Nothing is submitted yet." : "此步骤不会立即提交申请。"}</span>
           </div>
         </form>

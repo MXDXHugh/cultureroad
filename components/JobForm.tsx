@@ -1,11 +1,12 @@
 import {
   EMPLOYMENT_TYPES,
   EXPERIENCE_LEVELS,
-  JOB_FUNCTIONS,
   PAY_PERIODS,
   WORK_MODES,
 } from "@/domain/catalog";
+import { JobDraftAutosave } from "@/components/JobDraftAutosave";
 import type { Locale } from "@/lib/i18n";
+import type { TaxonomyOption } from "@/db/repository";
 
 type OrganizationOption = {
   id: string;
@@ -18,10 +19,12 @@ export function JobForm({
   organizations,
   locale,
   error,
+  functions,
 }: {
   organizations: OrganizationOption[];
   locale: Locale;
   error?: string;
+  functions: TaxonomyOption[];
 }) {
   const en = locale === "en";
   const label = (zh: string, enText: string) => (en ? enText : zh);
@@ -29,6 +32,7 @@ export function JobForm({
   return (
     <>
       {error && <div className="status-message status-message-error" role="alert">{error}</div>}
+      <JobDraftAutosave formId="job-wizard-form" locale={locale} />
       <ol className="wizard-steps" aria-label={label("职位发布步骤", "Job posting steps")}>
         {[
           ["基本信息", "Basics"],
@@ -42,7 +46,7 @@ export function JobForm({
           <li key={zh}><span>{index + 1}</span>{en ? enText : zh}</li>
         ))}
       </ol>
-      <form className="job-wizard" action="/api/jobs" method="post">
+      <form id="job-wizard-form" className="job-wizard" action="/api/jobs" method="post">
         <section className="form-section">
           <div className="form-section-heading">
             <span>01</span>
@@ -66,7 +70,7 @@ export function JobForm({
             <div className="form-field">
               <label htmlFor="functionId">{label("职位职能", "Job function")}</label>
               <select id="functionId" name="functionId" required>
-                {JOB_FUNCTIONS.map((item) => <option key={item.id} value={item.id}>{en ? item.en : item.zh}</option>)}
+                {functions.map((item) => <option key={item.id} value={item.id}>{en ? item.nameEn : item.nameZh}</option>)}
               </select>
             </div>
             <div className="form-field">

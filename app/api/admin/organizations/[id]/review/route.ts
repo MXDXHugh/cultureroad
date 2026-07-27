@@ -1,6 +1,11 @@
+import {
+  canTransitionOrganizationVerification,
+  type OrganizationVerificationStatus,
+} from "@/domain/organizations";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { emailLayout, notifyUser } from "@/lib/email";
 import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit } from "@/lib/security";
 
@@ -24,11 +29,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const db = await ensureDatabase();
     const verification = await db
       .prepare(
-        `SELECT id, submitted_by_user_id AS submittedByUserId FROM organization_verification_requests
+        `SELECT r.id, r.submitted_by_user_id AS submittedByUserId,
+         o.verification_status AS organizationStatus
+         FROM organization_verification_requests r
+         JOIN organizations o ON o.id = r.organization_id
          WHERE organization_id = ? AND status = 'pending' ORDER BY datetime(submitted_at) DESC LIMIT 1`,
       )
       .bind(id)
-      .first<{ id: string; submittedByUserId: string }>();
+      .first<{
+        id: string;
+        submittedByUserId: string;
+        organizationStatus: OrganizationVerificationStatus;
+      }>();
     if (!verification) throw new Error("no_pending_request");
     const moderation = await db
       .prepare(
@@ -38,6 +50,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       .bind(id)
       .first<{ id: string }>();
     const target = actions[action];
+    if (!canTransitionOrganizationVerification(verification.organizationStatus, target.orgStatus)) {
+      throw new Error("illegal_transition");
+    }
     const statements = [
       db
         .prepare(
@@ -53,19 +68,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
            WHERE id = ?`,
         )
         .bind(target.requestStatus, reason, admin.id, verification.id),
-      db
-        .prepare(
-          `INSERT INTO notifications
-           (id, user_id, type, title, body, action_url, idempotency_key)
-           VALUES (?, ?, 'organization_verification', ?, ?, '/dashboard/recruiter/organization', ?)`,
-        )
-        .bind(
-          crypto.randomUUID(),
-          verification.submittedByUserId,
-          `组织验证结果：${target.orgStatus}`,
-          reason,
-          `org-review:${verification.id}:${action}`,
-        ),
     ];
     if (moderation) {
       statements.push(
@@ -85,6 +87,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       );
     }
     await db.batch(statements);
+    const actionPath = "/dashboard/recruiter/organization";
+    const actionUrl = new URL(actionPath, request.url).toString();
+    const subject = `组织验证结果：${target.orgStatus}`;
+    await notifyUser({
+      userId: verification.submittedByUserId,
+      type: "organization_verification",
+      subject,
+      text: `${reason}\n${actionUrl}`,
+      html: emailLayout(subject, reason, actionUrl),
+      actionUrl: actionPath,
+      idempotencyKey: `org-review:${verification.id}:${action}`,
+    });
     await writeAuditLog({
       request,
       actorUserId: admin.id,

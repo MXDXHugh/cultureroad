@@ -1,7 +1,8 @@
 import { ensureDatabase } from "@/db/bootstrap";
+import { getEmailEnvironment } from "@/lib/env";
 
 type EmailMessage = {
-  userId: string;
+  userId?: string;
   type: string;
   to: string;
   subject: string;
@@ -9,32 +10,61 @@ type EmailMessage = {
   text: string;
   actionUrl?: string;
   idempotencyKey: string;
+  preference?: "application_updates" | "job_alerts" | "product_news";
 };
 
 export async function sendTransactionalEmail(message: EmailMessage) {
   const db = await ensureDatabase();
-  await db
-    .prepare(
-      `INSERT OR IGNORE INTO notifications
-       (id, user_id, type, title, body, action_url, idempotency_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      message.userId,
-      message.type,
-      message.subject,
-      message.text.slice(0, 1000),
-      message.actionUrl ?? null,
-      message.idempotencyKey,
-    )
-    .run();
+  let inserted = true;
+  if (message.userId) {
+    const result = await db
+      .prepare(
+        `INSERT OR IGNORE INTO notifications
+         (id, user_id, type, title, body, action_url, idempotency_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        message.userId,
+        message.type,
+        message.subject,
+        message.text.slice(0, 1000),
+        message.actionUrl ?? null,
+        message.idempotencyKey,
+      )
+      .run();
+    inserted = Number(result.meta.changes ?? 0) > 0;
+    if (!inserted) return { delivery: "deduplicated" as const };
+    if (message.preference) {
+      const preferences = await db
+        .prepare(
+          `SELECT application_updates AS applicationUpdates,
+           job_alerts AS jobAlerts, product_news AS productNews,
+           unsubscribed_all_at AS unsubscribedAllAt
+           FROM email_preferences WHERE user_id = ? LIMIT 1`,
+        )
+        .bind(message.userId)
+        .first<{
+          applicationUpdates: number;
+          jobAlerts: number;
+          productNews: number;
+          unsubscribedAllAt: string | null;
+        }>();
+      const allowed =
+        !preferences?.unsubscribedAllAt &&
+        (message.preference === "application_updates"
+          ? preferences?.applicationUpdates !== 0
+          : message.preference === "job_alerts"
+            ? preferences?.jobAlerts !== 0
+            : preferences?.productNews === 1);
+      if (!allowed) return { delivery: "preference_suppressed" as const };
+    }
+  }
 
-  const endpoint = process.env.TRANSACTIONAL_EMAIL_ENDPOINT;
-  const apiKey = process.env.TRANSACTIONAL_EMAIL_API_KEY;
-  const deliveryMode =
-    process.env.TRANSACTIONAL_EMAIL_MODE ??
-    (process.env.NODE_ENV === "development" ? "local" : "provider");
+  const environment = getEmailEnvironment();
+  const endpoint = environment.TRANSACTIONAL_EMAIL_ENDPOINT;
+  const apiKey = environment.TRANSACTIONAL_EMAIL_API_KEY;
+  const deliveryMode = environment.TRANSACTIONAL_EMAIL_MODE;
   if (deliveryMode === "local") {
     return { delivery: "local_outbox" as const };
   }
@@ -49,7 +79,7 @@ export async function sendTransactionalEmail(message: EmailMessage) {
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      from: process.env.TRANSACTIONAL_EMAIL_FROM,
+      from: environment.TRANSACTIONAL_EMAIL_FROM,
       to: message.to,
       subject: message.subject,
       html: message.html,
@@ -58,6 +88,18 @@ export async function sendTransactionalEmail(message: EmailMessage) {
   });
   if (!response.ok) throw new Error("事务邮件发送失败。");
   return { delivery: "provider" as const };
+}
+
+export async function notifyUser(
+  message: Omit<EmailMessage, "to"> & { userId: string },
+) {
+  const db = await ensureDatabase();
+  const user = await db
+    .prepare("SELECT email FROM users WHERE id = ? AND status = 'active' LIMIT 1")
+    .bind(message.userId)
+    .first<{ email: string }>();
+  if (!user) return { delivery: "user_unavailable" as const };
+  return sendTransactionalEmail({ ...message, to: user.email });
 }
 
 export function canShowLocalEmailAction() {

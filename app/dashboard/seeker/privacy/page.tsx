@@ -1,6 +1,7 @@
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireUser } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
+import { SubmitButton } from "@/components/SubmitButton";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -29,7 +30,7 @@ export default async function PrivacyPage({ searchParams }: Props) {
           <label className="checkbox-row"><input type="checkbox" name="applicationUpdates" defaultChecked={Boolean(preferences?.applicationUpdates)} /><span><strong>{en ? "Application updates" : "申请状态变化"}</strong><small>{en ? "Operational updates about applications." : "与你的申请直接相关的必要更新。"}</small></span></label>
           <label className="checkbox-row"><input type="checkbox" name="jobAlerts" defaultChecked={Boolean(preferences?.jobAlerts)} /><span><strong>{en ? "Saved-search alerts" : "保存搜索提醒"}</strong><small>{en ? "Daily or weekly matching jobs." : "每日或每周发送匹配职位。"}</small></span></label>
           <label className="checkbox-row"><input type="checkbox" name="productNews" defaultChecked={Boolean(preferences?.productNews)} /><span><strong>{en ? "Product news" : "产品动态"}</strong><small>{en ? "Optional and off by default." : "可选，默认关闭。"}</small></span></label>
-          <button className="button button-dark" type="submit">{en ? "Save preferences" : "保存偏好"}</button>
+          <SubmitButton pendingLabel={en ? "Saving…" : "保存中…"}>{en ? "Save preferences" : "保存偏好"}</SubmitButton>
         </form>
       </section>
       <section className="dashboard-panel">

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canGrantPaidOrder,
   isProcessedWebhookReplay,
+  paymentMatchesOrder,
   parseStripeSignature,
   verifyStripeWebhook,
 } from "../../lib/payments";
@@ -42,5 +43,26 @@ describe("支付 Webhook", () => {
   it("已处理事件被识别为重放", () => {
     expect(isProcessedWebhookReplay("processed")).toBe(true);
     expect(isProcessedWebhookReplay("failed")).toBe(false);
+  });
+
+  it("付款金额、币种和订单状态必须全部匹配", () => {
+    expect(
+      paymentMatchesOrder(
+        { amount: 12000, currency: "CNY", status: "pending" },
+        { amount: 12000, currency: "cny" },
+      ),
+    ).toBe(true);
+    expect(
+      paymentMatchesOrder(
+        { amount: 12000, currency: "CNY", status: "pending" },
+        { amount: 100, currency: "CNY" },
+      ),
+    ).toBe(false);
+    expect(
+      paymentMatchesOrder(
+        { amount: 12000, currency: "CNY", status: "paid" },
+        { amount: 12000, currency: "CNY" },
+      ),
+    ).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ export const dictionaries = {
     skip: "跳到主要内容",
     nav: {
       jobs: "找职位",
+      opportunities: "职业发展机会",
       organizations: "机构",
       resources: "职业资源",
       policies: "发布政策",
@@ -16,6 +17,9 @@ export const dictionaries = {
       dashboard: "工作台",
       signIn: "登录",
       postJob: "发布职位",
+      applications: "我的申请",
+      reviews: "审核队列",
+      forEmployers: "招聘方入口",
     },
     home: {
       eyebrow: "艺术 · 文化 · 创意 · 遗产",
@@ -121,6 +125,7 @@ export const dictionaries = {
     skip: "Skip to main content",
     nav: {
       jobs: "Find jobs",
+      opportunities: "Career opportunities",
       organizations: "Organizations",
       resources: "Career resources",
       policies: "Posting policy",
@@ -128,6 +133,9 @@ export const dictionaries = {
       dashboard: "Dashboard",
       signIn: "Sign in",
       postJob: "Post a job",
+      applications: "My applications",
+      reviews: "Review queues",
+      forEmployers: "For employers",
     },
     home: {
       eyebrow: "Arts · Culture · Creative · Heritage",

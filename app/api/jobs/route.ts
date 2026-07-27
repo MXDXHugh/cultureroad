@@ -1,13 +1,11 @@
 import { evaluateJobEligibility, jobDraftSchema, sanitizePlainText } from "@/domain/jobs";
+import { isCulturalFunctionForNonCulturalOrganization } from "@/domain/catalog";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser, requireOrganizationRole } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit, slugify } from "@/lib/security";
 
-const nonCulturalOrganizationFunctions = new Set(
-  Array.from({ length: 15 }, (_, index) => `func-${index + 1}`),
-);
 const sensitiveQuestionPattern =
   /(婚姻|婚育|生育|宗教|民族|身体照片|全身照|marital|pregnan|religion|ethnicity|body photo)/i;
 
@@ -93,7 +91,10 @@ export async function POST(request: Request) {
       salaryMin: input.salaryMin,
       salaryMax: input.salaryMax,
       organizationIsCultural: Boolean(organization.isCultural),
-      functionIsCultural: nonCulturalOrganizationFunctions.has(input.functionId),
+      functionIsCultural: isCulturalFunctionForNonCulturalOrganization(
+        input.functionId,
+        `${input.title}\n${input.summary}\n${input.responsibilities}`,
+      ),
       externalApplicationUrl: input.externalApplicationUrl,
       applicationEmail: input.applicationEmail,
     });
@@ -177,6 +178,7 @@ export async function POST(request: Request) {
           sanitizePlainText(input.ediStatement),
           status,
         ),
+      db.prepare("DELETE FROM job_form_autosaves WHERE user_id = ?").bind(user.id),
       db
         .prepare(
           `INSERT INTO job_status_events

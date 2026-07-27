@@ -10,6 +10,19 @@ export async function SiteHeader({
   locale: Locale;
 }) {
   const user = await getCurrentUser();
+  const roleAction = user
+    ? user.role === "recruiter"
+      ? { href: "/dashboard/recruiter/jobs/new", label: dictionary.nav.postJob }
+      : user.role === "admin"
+        ? { href: "/dashboard/admin", label: dictionary.nav.reviews }
+        : {
+            href: "/dashboard/seeker/applications",
+            label: dictionary.nav.applications,
+          }
+    : {
+        href: "/auth/register?role=recruiter",
+        label: dictionary.nav.forEmployers,
+      };
 
   return (
     <header className="site-header">
@@ -34,6 +47,7 @@ export async function SiteHeader({
 
         <nav className="desktop-nav" aria-label={locale === "en" ? "Primary navigation" : "主导航"}>
           <Link href="/jobs">{dictionary.nav.jobs}</Link>
+          <Link href="/opportunities">{dictionary.nav.opportunities}</Link>
           <Link href="/organizations">{dictionary.nav.organizations}</Link>
           <Link href="/resources">{dictionary.nav.resources}</Link>
           <Link href="/policies/eligibility">{dictionary.nav.policies}</Link>
@@ -50,8 +64,8 @@ export async function SiteHeader({
               {dictionary.nav.signIn}
             </Link>
           )}
-          <Link className="button button-small button-dark desktop-only" href="/dashboard/recruiter/jobs/new">
-            {dictionary.nav.postJob}
+          <Link className="button button-small button-dark desktop-only" href={roleAction.href}>
+            {roleAction.label}
           </Link>
           <details className="mobile-menu">
             <summary aria-label={dictionary.common.menu}>
@@ -60,11 +74,13 @@ export async function SiteHeader({
             </summary>
             <nav aria-label={locale === "en" ? "Mobile navigation" : "移动端导航"}>
               <Link href="/jobs">{dictionary.nav.jobs}</Link>
+              <Link href="/opportunities">{dictionary.nav.opportunities}</Link>
               <Link href="/organizations">{dictionary.nav.organizations}</Link>
               <Link href="/resources">{dictionary.nav.resources}</Link>
               <Link href="/policies/eligibility">{dictionary.nav.policies}</Link>
               <Link href="/pricing">{dictionary.nav.pricing}</Link>
               <Link href="/dashboard">{dictionary.nav.dashboard}</Link>
+              <Link href={roleAction.href}>{roleAction.label}</Link>
             </nav>
           </details>
         </div>

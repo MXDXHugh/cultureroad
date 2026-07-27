@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SubmitButton } from "@/components/SubmitButton";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -36,8 +37,8 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
     .first<{
       id: string;
       jobId: string;
-      resumeId: string;
-      coverLetter: string;
+      resumeId: string | null;
+      coverLetter: string | null;
       status: string;
       stage: string;
       submittedAt: string | null;
@@ -48,22 +49,33 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
       deadline: string;
       isAccepting: number;
       organizationName: string;
-      resumeName: string;
-      resumeOriginalName: string;
+      resumeName: string | null;
+      resumeOriginalName: string | null;
     }>();
   const en = locale === "en";
   if (!application) {
     return <div className="empty-state"><h1>{en ? "Application not found" : "申请不存在"}</h1></div>;
   }
-  const events = await db
-    .prepare(
-      `SELECT event_type AS eventType, from_value AS fromValue, to_value AS toValue,
-       created_at AS createdAt FROM application_events
-       WHERE application_id = ? AND visible_to_seeker = 1
-       ORDER BY datetime(created_at) DESC`,
-    )
-    .bind(application.id)
-    .all<{ eventType: string; fromValue: string | null; toValue: string | null; createdAt: string }>();
+  const [events, answers] = await Promise.all([
+    db
+      .prepare(
+        `SELECT event_type AS eventType, from_value AS fromValue, to_value AS toValue,
+         created_at AS createdAt FROM application_events
+         WHERE application_id = ? AND visible_to_seeker = 1
+         ORDER BY datetime(created_at) DESC`,
+      )
+      .bind(application.id)
+      .all<{ eventType: string; fromValue: string | null; toValue: string | null; createdAt: string }>(),
+    db
+      .prepare(
+        `SELECT q.prompt, a.answer FROM application_answers a
+         JOIN screening_questions q ON q.id = a.question_id
+         WHERE a.application_id = ? AND q.is_compliant = 1
+         ORDER BY q.sort_order`,
+      )
+      .bind(application.id)
+      .all<{ prompt: string; answer: string }>(),
+  ]);
   const accepting = Boolean(application.isAccepting);
   const submitted = application.status === "submitted";
   const canWithdraw = submitted && !["offer", "hired", "withdrawn"].includes(application.stage);
@@ -73,6 +85,9 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
     <>
       <header className="dashboard-header">
         <div>
+          <Link className="back-link" href="/dashboard/seeker/applications">
+            ← {en ? "Back to applications" : "返回申请列表"}
+          </Link>
           <p className="section-kicker">{submitted ? "Application timeline" : "Application preview"}</p>
           <h1>{application.jobTitle}</h1>
           <p>{application.organizationName}</p>
@@ -84,15 +99,37 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
         <div className="application-preview-main">
           <section>
             <p className="section-kicker">Resume / 简历</p>
-            <h2>{application.resumeName}</h2>
-            <p>{application.resumeOriginalName}</p>
-            <a href={`/api/private-files/resumes/${application.resumeId}`}>{en ? "Secure preview ↗" : "安全预览 ↗"}</a>
+            {application.resumeId ? (
+              <>
+                <h2>{application.resumeName}</h2>
+                <p>{application.resumeOriginalName}</p>
+                <a href={`/api/private-files/resumes/${application.resumeId}`}>{en ? "Secure preview ↗" : "安全预览 ↗"}</a>
+              </>
+            ) : (
+              <p className="status-message status-message-error" role="alert">
+                {en ? "This draft needs a resume before submission." : "该草稿需要重新选择简历后才能提交。"}
+              </p>
+            )}
           </section>
           <section>
             <p className="section-kicker">Cover letter / 求职信</p>
             <h2>{en ? "Your letter" : "你的求职信"}</h2>
-            {application.coverLetter.split(/\n+/).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {(application.coverLetter ?? "").split(/\n+/).filter(Boolean).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           </section>
+          {answers.results.length > 0 && (
+            <section>
+              <p className="section-kicker">Screening answers / 筛选回答</p>
+              <h2>{en ? "Your answers" : "你的回答"}</h2>
+              <dl className="answer-list">
+                {answers.results.map((answer) => (
+                  <div key={answer.prompt}>
+                    <dt>{answer.prompt}</dt>
+                    <dd>{answer.answer}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
         </div>
         <aside>
           <span className={`status-label status-${application.status}`}>
@@ -104,6 +141,10 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
               <p>{en ? "Recruiter status updates appear in the timeline below." : "招聘方的状态更新会显示在下方时间线。"}</p>
               {canWithdraw && (
                 <form action={`/api/applications/${application.id}/withdraw`} method="post">
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="confirm" required />
+                    <span>{en ? "I understand this withdrawal cannot be undone." : "我确认撤回后不能直接恢复。"}</span>
+                  </label>
                   <button className="button button-outline" type="submit">{en ? "Withdraw application" : "撤回申请"}</button>
                 </form>
               )}
@@ -121,9 +162,13 @@ export default async function ApplicationDetailPage({ params, searchParams }: Pr
                     : "该职位已停止接受申请。"}
               </p>
               <form action={`/api/applications/${application.id}/submit`} method="post">
-                <button className="button button-accent" type="submit" disabled={!accepting}>
+                <SubmitButton
+                  className="button button-accent"
+                  pendingLabel={en ? "Submitting…" : "提交中…"}
+                  disabled={!accepting || !application.resumeId}
+                >
                   {en ? "Submit application" : "正式提交申请"}
-                </button>
+                </SubmitButton>
               </form>
               <Link href={`/dashboard/seeker/applications/new?job=${application.jobId}`}>
                 {en ? "Edit draft" : "返回修改草稿"}

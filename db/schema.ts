@@ -208,6 +208,77 @@ export const organizationMembers = sqliteTable(
   ],
 );
 
+export const organizationMemberEvents = sqliteTable(
+  "organization_member_events",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    memberUserId: text("member_user_id").references(() => users.id),
+    actorUserId: text("actor_user_id")
+      .notNull()
+      .references(() => users.id),
+    eventType: text("event_type", {
+      enum: [
+        "owner_created",
+        "invite_created",
+        "invite_accepted",
+        "join_approved",
+        "role_changed",
+        "member_removed",
+        "ownership_transferred",
+      ],
+    }).notNull(),
+    fromRole: text("from_role", { enum: ["owner", "admin", "recruiter", "viewer"] }),
+    toRole: text("to_role", { enum: ["owner", "admin", "recruiter", "viewer"] }),
+    reason: text("reason"),
+    metadataJson: text("metadata_json").notNull().default("{}"),
+    ...timestamps,
+  },
+  (table) => [
+    index("organization_member_events_org_idx").on(table.organizationId, table.createdAt),
+    index("organization_member_events_member_idx").on(table.memberUserId, table.createdAt),
+  ],
+);
+
+export const organizationJoinRequests = sqliteTable(
+  "organization_join_requests",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    requesterUserId: text("requester_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    requestedRole: text("requested_role", { enum: ["recruiter", "viewer"] })
+      .notNull()
+      .default("recruiter"),
+    message: text("message").notNull(),
+    status: text("status", {
+      enum: ["pending", "approved", "rejected", "withdrawn"],
+    })
+      .notNull()
+      .default("pending"),
+    reviewedByUserId: text("reviewed_by_user_id").references(() => users.id),
+    reviewReason: text("review_reason"),
+    reviewedAt: text("reviewed_at"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("organization_join_requests_pending_unique")
+      .on(table.organizationId, table.requesterUserId)
+      .where(sql`${table.status} = 'pending'`),
+    index("organization_join_requests_org_status_idx").on(
+      table.organizationId,
+      table.status,
+      table.createdAt,
+    ),
+    index("organization_join_requests_user_idx").on(table.requesterUserId, table.status),
+  ],
+);
+
 export const organizationInvites = sqliteTable(
   "organization_invites",
   {
@@ -451,6 +522,21 @@ export const jobStatusEvents = sqliteTable(
   (table) => [index("job_status_events_job_idx").on(table.jobId, table.createdAt)],
 );
 
+export const jobFormAutosaves = sqliteTable(
+  "job_form_autosaves",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    payloadJson: text("payload_json").notNull().default("{}"),
+    ...timestamps,
+  },
+  (table) => [index("job_form_autosaves_org_idx").on(table.organizationId)],
+);
+
 export const resumes = sqliteTable(
   "resumes",
   {
@@ -467,7 +553,12 @@ export const resumes = sqliteTable(
     deletedAt: text("deleted_at"),
     ...timestamps,
   },
-  (table) => [index("resumes_user_idx").on(table.userId, table.isDefault)],
+  (table) => [
+    index("resumes_user_idx").on(table.userId, table.isDefault),
+    uniqueIndex("resumes_one_default_per_user")
+      .on(table.userId)
+      .where(sql`${table.isDefault} = 1 AND ${table.deletedAt} IS NULL`),
+  ],
 );
 
 export const portfolioItems = sqliteTable(

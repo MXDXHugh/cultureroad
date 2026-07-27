@@ -13,8 +13,9 @@
     "test": "vitest run",
     "test:acceptance": "node scripts/acceptance.mjs",
     "test:e2e": "playwright test",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "env:check": "node --env-file-if-exists=.env.local scripts/check-env.mjs",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern playwright-report --ignore-pattern test-results",
+    "check": "npm run env:check && npm run typecheck && npm run lint && npm run test && npm run build",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

@@ -6,6 +6,7 @@ import {
   jobDraftSchema,
   sanitizePlainText,
 } from "../../domain/jobs";
+import { isCulturalFunctionForNonCulturalOrganization } from "../../domain/catalog";
 
 const baseJob = {
   organizationId: "org-demo",
@@ -79,6 +80,13 @@ describe("职位准入与生命周期", () => {
     });
     expect(result.rule).toBe("none");
     expect(result.flags.some((flag) => flag.code === "industry_relevance")).toBe(true);
+  });
+
+  it("非文化组织只靠明确文化创意职能或文化项目语境进入规则 B", () => {
+    expect(isCulturalFunctionForNonCulturalOrganization("func-7", "视觉设计师")).toBe(true);
+    expect(isCulturalFunctionForNonCulturalOrganization("func-11", "通用商业活动经理")).toBe(false);
+    expect(isCulturalFunctionForNonCulturalOrganization("func-11", "公共文化项目经理")).toBe(true);
+    expect(isCulturalFunctionForNonCulturalOrganization("func-16", "文化公司财务")).toBe(false);
   });
 
   it("拒绝反向薪酬区间与过期截止日期", () => {

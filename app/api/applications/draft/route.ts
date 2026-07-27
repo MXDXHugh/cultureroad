@@ -23,6 +23,7 @@ export async function POST(request: Request) {
         request,
         `/dashboard/seeker/applications/new?job=${encodeURIComponent(jobId)}`,
         parsed.error.issues[0]?.message ?? "请检查申请内容。",
+        String(parsed.error.issues[0]?.path[0] ?? ""),
       );
     }
     const db = await ensureDatabase();

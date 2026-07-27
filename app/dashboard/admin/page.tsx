@@ -3,10 +3,13 @@ import { requireUser } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { getDictionary } from "@/lib/i18n";
 
-export default async function AdminDashboardPage() {
-  const [user, { locale }] = await Promise.all([
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function AdminDashboardPage({ searchParams }: Props) {
+  const [user, { locale }, params] = await Promise.all([
     requireUser("/dashboard/admin", ["admin"]),
     getDictionary(),
+    searchParams,
   ]);
   const db = await ensureDatabase();
   const [metrics, organizationQueue, jobQueue, reports, taxonomies, audit, orders, resources] =
@@ -75,6 +78,46 @@ export default async function AdminDashboardPage() {
     ]);
   const en = locale === "en";
   const [disciplines, functions] = taxonomies;
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
+  const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const [userSearch, organizationSearch, jobSearch] = query
+    ? await Promise.all([
+        db
+          .prepare(
+            `SELECT u.id, u.email, u.role, u.status, p.display_name AS displayName
+             FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+             WHERE u.email LIKE ? ESCAPE '\\' OR p.display_name LIKE ? ESCAPE '\\'
+             ORDER BY datetime(u.created_at) DESC LIMIT 25`,
+          )
+          .bind(pattern, pattern)
+          .all<{ id: string; email: string; role: string; status: string; displayName: string | null }>(),
+        db
+          .prepare(
+            `SELECT id, name, slug, verification_status AS verificationStatus
+             FROM organizations WHERE id = ? OR name LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\'
+             ORDER BY datetime(updated_at) DESC LIMIT 25`,
+          )
+          .bind(query, pattern, pattern)
+          .all<{ id: string; name: string; slug: string; verificationStatus: string }>(),
+        db
+          .prepare(
+            `SELECT j.id, j.title, j.slug, j.status, j.featured, o.name AS organizationName
+             FROM jobs j JOIN organizations o ON o.id = j.organization_id
+             WHERE j.id = ? OR j.title LIKE ? ESCAPE '\\' OR j.slug LIKE ? ESCAPE '\\'
+               OR o.name LIKE ? ESCAPE '\\'
+             ORDER BY datetime(j.updated_at) DESC LIMIT 25`,
+          )
+          .bind(query, pattern, pattern, pattern)
+          .all<{
+            id: string;
+            title: string;
+            slug: string;
+            status: string;
+            featured: number;
+            organizationName: string;
+          }>(),
+      ])
+    : [{ results: [] }, { results: [] }, { results: [] }];
 
   return (
     <>
@@ -88,6 +131,68 @@ export default async function AdminDashboardPage() {
         <article><span>{en ? "Organizations" : "组织"}</span><strong>{Number(metrics?.organizations ?? 0)}</strong></article>
         <article><span>{en ? "Applications" : "申请"}</span><strong>{Number(metrics?.applications ?? 0)}</strong></article>
         <article><span>{en ? "Avg review hours" : "平均审核时长"}</span><strong>{metrics?.reviewHours ?? "—"}</strong></article>
+      </section>
+
+      <section className="dashboard-panel" id="search">
+        <div className="dashboard-panel-heading"><h2>{en ? "Platform search and interventions" : "用户、组织与职位搜索"}</h2></div>
+        <form className="pipeline-filters" action="/dashboard/admin" method="get">
+          <div className="form-field"><label htmlFor="adminSearch">{en ? "Name, email, slug or exact ID" : "名称、邮箱、slug 或精确 ID"}</label><input id="adminSearch" name="q" defaultValue={query} /></div>
+          <button className="button button-dark" type="submit">{en ? "Search" : "搜索"}</button>
+        </form>
+        {query && (
+          <div className="admin-search-results">
+            <section>
+              <h3>{en ? "Users" : "用户"}</h3>
+              <ul className="data-list">{userSearch.results.map((item) => <li key={item.id}><div><strong>{item.displayName ?? item.email}</strong><p>{item.email} · {item.role} · {item.status}</p></div><code>{item.id}</code></li>)}</ul>
+            </section>
+            <section>
+              <h3>{en ? "Organizations" : "组织"}</h3>
+              <ul className="data-list">
+                {organizationSearch.results.map((item) => (
+                  <li key={item.id}>
+                    <div><strong>{item.name}</strong><p>{item.slug} · {item.verificationStatus}</p></div>
+                    <form action={`/api/admin/organizations/${item.id}/moderate`} method="post">
+                      <div className="form-field"><label className="sr-only" htmlFor={`org-moderation-${item.id}`}>{en ? "Reason" : "理由"}</label><input id={`org-moderation-${item.id}`} name="reason" placeholder={en ? "Required reason" : "必填理由"} minLength={5} required /></div>
+                      {item.verificationStatus === "verified" ? <button className="text-button" name="action" value="suspend" type="submit">{en ? "Suspend" : "暂停验证"}</button> : item.verificationStatus === "suspended" ? <button className="text-button" name="action" value="restore" type="submit">{en ? "Restore after review" : "复核后恢复"}</button> : null}
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section>
+              <h3>{en ? "Jobs" : "职位"}</h3>
+              <ul className="data-list">
+                {jobSearch.results.map((item) => (
+                  <li key={item.id}>
+                    <div><strong>{item.title}</strong><p>{item.organizationName} · {item.status} · {item.featured ? (en ? "Featured" : "精选") : (en ? "Standard" : "普通")}</p></div>
+                    <div className="resume-actions">
+                      {item.status === "published" && (
+                        <>
+                          <details className="inline-details">
+                            <summary>{en ? "Feature placement" : "设置精选"}</summary>
+                            <form action={`/api/admin/jobs/${item.id}/featured`} method="post">
+                              <input type="hidden" name="action" value="enable" />
+                              <div className="form-field"><label htmlFor={`featured-start-${item.id}`}>{en ? "Starts" : "开始时间"}</label><input id={`featured-start-${item.id}`} name="startsAt" type="datetime-local" required /></div>
+                              <div className="form-field"><label htmlFor={`featured-end-${item.id}`}>{en ? "Ends" : "结束时间"}</label><input id={`featured-end-${item.id}`} name="endsAt" type="datetime-local" required /></div>
+                              <button className="button button-outline" type="submit">{en ? "Schedule feature" : "安排精选"}</button>
+                            </form>
+                          </details>
+                          <form action={`/api/admin/jobs/${item.id}/moderate`} method="post">
+                            <input type="hidden" name="action" value="suspend" />
+                            <div className="form-field"><label className="sr-only" htmlFor={`job-suspend-${item.id}`}>{en ? "Suspension reason" : "暂停理由"}</label><input id={`job-suspend-${item.id}`} name="reason" placeholder={en ? "Required reason" : "必填理由"} minLength={5} required /></div>
+                            <button className="text-button" type="submit">{en ? "Suspend" : "暂停"}</button>
+                          </form>
+                        </>
+                      )}
+                      {item.featured ? <form action={`/api/admin/jobs/${item.id}/featured`} method="post"><input type="hidden" name="action" value="disable" /><button className="text-button" type="submit">{en ? "End feature" : "结束精选"}</button></form> : null}
+                      {item.status === "suspended" && <form action={`/api/admin/jobs/${item.id}/moderate`} method="post"><input type="hidden" name="action" value="restore_review" /><div className="form-field"><label className="sr-only" htmlFor={`job-restore-${item.id}`}>{en ? "Review reason" : "复核理由"}</label><input id={`job-restore-${item.id}`} name="reason" placeholder={en ? "Required reason" : "必填理由"} minLength={5} required /></div><button className="text-button" type="submit">{en ? "Return to review" : "进入复核"}</button></form>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        )}
       </section>
 
       <section className="dashboard-panel admin-queue" id="organizations">
@@ -174,12 +279,22 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
 
-      <section className="dashboard-panel">
+      <section className="dashboard-panel" id="content">
         <div className="dashboard-panel-heading"><h2>{en ? "Content and commerce status" : "内容与商业化状态"}</h2></div>
         <div className="compact-stats">
           <p><strong>{en ? "Resources:" : "职业资源："}</strong> {resources.results.map((item) => `${item.status} ${item.count}`).join(" · ") || "0"}</p>
           <p><strong>{en ? "Orders:" : "支付订单："}</strong> {orders.results.map((item) => `${item.status} ${item.count}`).join(" · ") || (en ? "Payment feature disabled" : "支付功能默认关闭")}</p>
         </div>
+        <details className="inline-details">
+          <summary>{en ? "Create career resource" : "创建职业资源"}</summary>
+          <form className="dashboard-form compact-form" action="/api/admin/resources" method="post">
+            <div className="form-row"><div className="form-field"><label htmlFor="resourceTitleZh">中文标题</label><input id="resourceTitleZh" name="titleZh" required /></div><div className="form-field"><label htmlFor="resourceTitleEn">English title</label><input id="resourceTitleEn" name="titleEn" required /></div></div>
+            <div className="form-row"><div className="form-field"><label htmlFor="resourceExcerptZh">中文摘要</label><textarea id="resourceExcerptZh" name="excerptZh" minLength={20} required /></div><div className="form-field"><label htmlFor="resourceExcerptEn">English excerpt</label><textarea id="resourceExcerptEn" name="excerptEn" minLength={20} required /></div></div>
+            <div className="form-row"><div className="form-field"><label htmlFor="resourceBodyZh">中文正文</label><textarea id="resourceBodyZh" name="bodyZh" minLength={80} required /></div><div className="form-field"><label htmlFor="resourceBodyEn">English body</label><textarea id="resourceBodyEn" name="bodyEn" minLength={80} required /></div></div>
+            <div className="form-row"><div className="form-field"><label htmlFor="resourceAuthor">{en ? "Author" : "作者"}</label><input id="resourceAuthor" name="authorName" required /></div><div className="form-field"><label htmlFor="resourceStatus">{en ? "Status" : "状态"}</label><select id="resourceStatus" name="status"><option value="draft">{en ? "Draft" : "草稿"}</option><option value="published">{en ? "Publish" : "发布"}</option></select></div></div>
+            <button className="button button-accent" type="submit">{en ? "Save resource" : "保存资源"}</button>
+          </form>
+        </details>
       </section>
 
       <section className="dashboard-panel" id="audit">
@@ -210,6 +325,19 @@ function TaxonomyTable({ title, table, items, en }: { title: string; table: stri
               <input type="hidden" name="isActive" value={item.isActive ? "0" : "1"} />
               <button className="text-button" type="submit">{item.isActive ? (en ? "Disable" : "停用") : (en ? "Enable" : "启用")}</button>
             </form>
+            <details className="inline-details">
+              <summary>{en ? "Edit" : "编辑"}</summary>
+              <form action="/api/admin/taxonomy" method="post">
+                <input type="hidden" name="operation" value="update" />
+                <input type="hidden" name="table" value={table} />
+                <input type="hidden" name="id" value={item.id} />
+                <div className="form-field"><label htmlFor={`taxonomy-zh-${item.id}`}>中文</label><input id={`taxonomy-zh-${item.id}`} name="nameZh" defaultValue={item.nameZh} required /></div>
+                <div className="form-field"><label htmlFor={`taxonomy-en-${item.id}`}>English</label><input id={`taxonomy-en-${item.id}`} name="nameEn" defaultValue={item.nameEn} required /></div>
+                <div className="form-field"><label htmlFor={`taxonomy-slug-${item.id}`}>Slug</label><input id={`taxonomy-slug-${item.id}`} name="slug" defaultValue={item.slug} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></div>
+                <div className="form-field"><label htmlFor={`taxonomy-sort-${item.id}`}>{en ? "Order" : "排序"}</label><input id={`taxonomy-sort-${item.id}`} name="sortOrder" type="number" min="0" defaultValue={item.sortOrder} required /></div>
+                <button className="button button-outline" type="submit">{en ? "Save taxonomy" : "保存分类"}</button>
+              </form>
+            </details>
           </li>
         ))}
       </ul>

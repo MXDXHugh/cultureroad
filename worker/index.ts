@@ -52,32 +52,67 @@ const worker = {
     secured.headers.set("x-content-type-options", "nosniff");
     secured.headers.set("x-frame-options", "DENY");
     secured.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+    secured.headers.set("cross-origin-opener-policy", "same-origin");
     secured.headers.set(
       "permissions-policy",
       "camera=(), microphone=(), geolocation=(), payment=(self)",
     );
+    const developmentOrigin =
+      url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    const scriptSource = developmentOrigin
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com"
+      : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com";
+    const connectSource = developmentOrigin
+      ? "connect-src 'self' ws: wss: https://challenges.cloudflare.com"
+      : "connect-src 'self' https://challenges.cloudflare.com";
     secured.headers.set(
       "content-security-policy",
-      "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https:; object-src 'none'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https:; upgrade-insecure-requests",
+      [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+        "form-action 'self'",
+        "object-src 'none'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "style-src 'self' 'unsafe-inline'",
+        scriptSource,
+        connectSource,
+        "frame-src https://challenges.cloudflare.com",
+        "worker-src 'self' blob:",
+        ...(developmentOrigin ? [] : ["upgrade-insecure-requests"]),
+      ].join("; "),
     );
+    if (!developmentOrigin) {
+      secured.headers.set(
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains",
+      );
+    }
+    if (
+      url.pathname.startsWith("/dashboard/") ||
+      url.pathname.startsWith("/api/private-files/")
+    ) {
+      secured.headers.set("cache-control", "private, no-store");
+    }
     return secured;
   },
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
-      env.DB.batch([
-        env.DB
-          .prepare(
-            `INSERT INTO job_status_events
-             (id, job_id, from_status, to_status, actor_user_id, reason)
-             SELECT lower(hex(randomblob(16))), id, status, 'expired', NULL, 'application_deadline_passed'
-             FROM jobs
-             WHERE status = 'published' AND datetime(application_deadline) <= datetime('now')`,
-          ),
-        env.DB.prepare(
-          `UPDATE jobs SET status = 'expired', updated_at = CURRENT_TIMESTAMP
-           WHERE status = 'published' AND datetime(application_deadline) <= datetime('now')`,
-        ),
-      ]),
+      (async () => {
+        if (!env.CRON_SECRET) throw new Error("CRON_SECRET is required for scheduled jobs.");
+        const response = await handler.fetch(
+          new Request("https://culturepath.internal/api/cron/run", {
+            method: "POST",
+            headers: { authorization: `Bearer ${env.CRON_SECRET}` },
+          }),
+          env,
+          ctx,
+        );
+        if (!response.ok) {
+          throw new Error(`Scheduled jobs failed with status ${response.status}.`);
+        }
+      })(),
     );
   },
 };

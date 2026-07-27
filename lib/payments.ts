@@ -55,6 +55,18 @@ export function canGrantPaidOrder(event: {
   );
 }
 
+export function paymentMatchesOrder(
+  order: { amount: number; currency: string; status: string } | null | undefined,
+  payment: { amount: number | undefined; currency: string | undefined },
+) {
+  return Boolean(
+    order &&
+      order.status === "pending" &&
+      payment.amount === order.amount &&
+      payment.currency?.toUpperCase() === order.currency.toUpperCase(),
+  );
+}
+
 function timingSafeHexEqual(left: string, right: string) {
   if (left.length !== right.length) return false;
   let difference = 0;

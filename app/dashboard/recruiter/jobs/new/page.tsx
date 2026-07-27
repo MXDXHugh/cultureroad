@@ -31,6 +31,12 @@ export default async function NewJobPage({ searchParams }: Props) {
       disciplineZh: string | null;
       disciplineEn: string | null;
     }>();
+  const functions = await db
+    .prepare(
+      `SELECT id, slug, name_zh AS nameZh, name_en AS nameEn
+       FROM job_functions WHERE is_active = 1 ORDER BY sort_order`,
+    )
+    .all<{ id: string; slug: string; nameZh: string; nameEn: string }>();
   const en = locale === "en";
   const error = typeof params.error === "string" ? params.error : "";
   if (!organizations.results.length) {
@@ -60,6 +66,7 @@ export default async function NewJobPage({ searchParams }: Props) {
           disciplineName: locale === "en" ? organization.disciplineEn : organization.disciplineZh,
         }))}
         error={error}
+        functions={functions.results}
       />
     </>
   );

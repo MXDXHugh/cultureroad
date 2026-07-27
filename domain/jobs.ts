@@ -181,6 +181,16 @@ export function evaluateJobEligibility(input: EligibilityInput) {
       message: "薪酬下限高于上限。",
     });
   }
+  if (
+    input.salaryMin > 0 &&
+    (input.salaryMax / input.salaryMin > 10 || input.salaryMax > 1_000_000_000)
+  ) {
+    flags.push({
+      code: "salary_outlier",
+      severity: "warning",
+      message: "薪酬跨度或数值异常，请结合币种与计薪周期人工复核。",
+    });
+  }
   if (paymentPatterns.some((pattern) => pattern.test(text))) {
     flags.push({
       code: "candidate_payment",

@@ -54,6 +54,13 @@ export async function POST(request: Request) {
            VALUES (?, ?, ?, 'owner', CURRENT_TIMESTAMP)`,
         )
         .bind(crypto.randomUUID(), id, user.id),
+      db
+        .prepare(
+          `INSERT INTO organization_member_events
+           (id, organization_id, member_user_id, actor_user_id, event_type, to_role, reason)
+           VALUES (?, ?, ?, ?, 'owner_created', 'owner', 'organization_created')`,
+        )
+        .bind(crypto.randomUUID(), id, user.id, user.id),
     ]);
     await writeAuditLog({
       request,

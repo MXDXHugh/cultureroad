@@ -1,16 +1,14 @@
 import Link from "next/link";
 import { JobCard } from "@/components/JobCard";
 import { SearchBar } from "@/components/SearchBar";
-import { ORGANIZATION_DISCIPLINES } from "@/domain/catalog";
 import { getHomeData } from "@/db/repository";
-import { DEMO_RESOURCE } from "@/db/demo";
 import { getDictionary } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const [{ locale, dictionary }, home] = await Promise.all([getDictionary(), getHomeData()]);
-  const popular = ORGANIZATION_DISCIPLINES.slice(0, 8);
+  const popular = home.disciplines;
 
   return (
     <main id="main-content">
@@ -74,7 +72,7 @@ export default async function HomePage() {
               <li key={item.id}>
                 <Link href={`/jobs?discipline=${item.slug}`}>
                   <span>{String(index + 1).padStart(2, "0")}</span>
-                  <strong>{locale === "en" ? item.en : item.zh}</strong>
+                  <strong>{locale === "en" ? item.nameEn : item.nameZh}</strong>
                   <span aria-hidden="true">↗</span>
                 </Link>
               </li>
@@ -151,20 +149,22 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="section resource-feature">
-        <div className="container resource-grid">
-          <div>
-            <p className="section-kicker">{dictionary.home.resource}</p>
-            <h2>{locale === "en" ? DEMO_RESOURCE.titleEn : DEMO_RESOURCE.titleZh}</h2>
+      {home.resource && (
+        <section className="section resource-feature">
+          <div className="container resource-grid">
+            <div>
+              <p className="section-kicker">{dictionary.home.resource}</p>
+              <h2>{locale === "en" ? home.resource.titleEn : home.resource.titleZh}</h2>
+            </div>
+            <div>
+              <p>{locale === "en" ? home.resource.excerptEn : home.resource.excerptZh}</p>
+              <Link className="arrow-link" href={`/resources/${home.resource.slug}`}>
+                {locale === "en" ? "Read the guide" : "阅读指南"} <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           </div>
-          <div>
-            <p>{locale === "en" ? DEMO_RESOURCE.excerptEn : DEMO_RESOURCE.excerptZh}</p>
-            <Link className="arrow-link" href={`/resources/${DEMO_RESOURCE.slug}`}>
-              {locale === "en" ? "Read the guide" : "阅读指南"} <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
     </main>
   );
 }

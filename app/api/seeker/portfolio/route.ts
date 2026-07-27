@@ -14,6 +14,63 @@ export async function POST(request: Request) {
     await enforceRateLimit(request, "portfolio_create", 20, 60);
     const user = await requireApiUser(["seeker"]);
     const form = await request.formData();
+    const operation = formString(form, "operation") || "create";
+    const db = await ensureDatabase();
+    if (["move_up", "move_down", "delete"].includes(operation)) {
+      const itemId = formString(form, "itemId");
+      const item = await db
+        .prepare(
+          `SELECT id, image_keys_json AS imageKeysJson
+           FROM portfolio_items WHERE id = ? AND user_id = ? LIMIT 1`,
+        )
+        .bind(itemId, user.id)
+        .first<{ id: string; imageKeysJson: string }>();
+      if (!item) throw new Error("not_found");
+
+      if (operation === "delete") {
+        if (formString(form, "confirm") !== "on") throw new Error("confirmation_required");
+        await db
+          .prepare("DELETE FROM portfolio_items WHERE id = ? AND user_id = ?")
+          .bind(itemId, user.id)
+          .run();
+        if (env.FILES) {
+          for (const key of safeList(item.imageKeysJson)) await env.FILES.delete(key);
+        }
+      } else {
+        const items = await db
+          .prepare(
+            `SELECT id FROM portfolio_items WHERE user_id = ?
+             ORDER BY sort_order ASC, datetime(created_at) ASC, id ASC`,
+          )
+          .bind(user.id)
+          .all<{ id: string }>();
+        const ordered = items.results.map((entry) => entry.id);
+        const current = ordered.indexOf(itemId);
+        const target = operation === "move_up" ? current - 1 : current + 1;
+        if (current >= 0 && target >= 0 && target < ordered.length) {
+          [ordered[current], ordered[target]] = [ordered[target], ordered[current]];
+          await db.batch(
+            ordered.map((id, index) =>
+              db
+                .prepare(
+                  `UPDATE portfolio_items SET sort_order = ?,
+                   updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?`,
+                )
+                .bind(index * 10, id, user.id),
+            ),
+          );
+        }
+      }
+      await writeAuditLog({
+        request,
+        actorUserId: user.id,
+        action: `portfolio.${operation}`,
+        targetType: "portfolio_item",
+        targetId: itemId,
+      });
+      return redirectResponse(request, `/dashboard/seeker/resumes?portfolio=${operation}`);
+    }
+    if (operation !== "create") throw new Error("invalid_operation");
     const parsed = portfolioItemSchema.safeParse({
       title: formString(form, "title"),
       role: formString(form, "role"),
@@ -31,7 +88,11 @@ export async function POST(request: Request) {
     const image = form.get("image");
     const imageKeys: string[] = [];
     if (image instanceof File && image.size > 0) {
-      if (!IMAGE_TYPES.has(image.type) || image.size > 5 * 1024 * 1024) {
+      if (
+        !IMAGE_TYPES.has(image.type) ||
+        !hasAllowedImageExtension(image.name, image.type) ||
+        image.size > 5 * 1024 * 1024
+      ) {
         throw new SecurityError("图片仅支持 JPEG、PNG 或 WebP，且不得超过 5 MB。");
       }
       const prefix = new Uint8Array(await image.slice(0, 12).arrayBuffer());
@@ -45,7 +106,6 @@ export async function POST(request: Request) {
       });
       imageKeys.push(key);
     }
-    const db = await ensureDatabase();
     await db
       .prepare(
         `INSERT INTO portfolio_items
@@ -103,4 +163,20 @@ function hasImageMagic(bytes: Uint8Array, type: string) {
     new TextDecoder().decode(bytes.slice(0, 4)) === "RIFF" &&
     new TextDecoder().decode(bytes.slice(8, 12)) === "WEBP"
   );
+}
+
+function hasAllowedImageExtension(name: string, type: string) {
+  const extension = name.toLowerCase().split(".").pop();
+  if (type === "image/jpeg") return extension === "jpg" || extension === "jpeg";
+  if (type === "image/png") return extension === "png";
+  return extension === "webp";
+}
+
+function safeList(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
 }

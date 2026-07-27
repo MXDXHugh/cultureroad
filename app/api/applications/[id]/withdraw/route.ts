@@ -1,7 +1,7 @@
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
-import { redirectError, redirectResponse } from "@/lib/route";
+import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin } from "@/lib/security";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -9,6 +9,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     assertSameOrigin(request);
     const user = await requireApiUser(["seeker"]);
+    const form = await request.formData();
+    if (formString(form, "confirm") !== "on") throw new Error("confirmation_required");
     const db = await ensureDatabase();
     const application = await db
       .prepare(

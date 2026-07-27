@@ -14,6 +14,7 @@ export async function GET(request: Request) {
        JOIN users u ON u.id = a.seeker_user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
        WHERE m.user_id = ? AND m.accepted_at IS NOT NULL AND a.status = 'submitted'
+         AND m.role IN ('owner','admin','recruiter')
        ORDER BY datetime(a.submitted_at) DESC`,
     )
     .bind(user.id)

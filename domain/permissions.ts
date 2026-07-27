@@ -17,3 +17,16 @@ export type OrganizationPermission = keyof typeof ORGANIZATION_PERMISSIONS;
 export function hasOrganizationPermission(role: OrganizationRole, permission: OrganizationPermission) {
   return (ORGANIZATION_PERMISSIONS[permission] as readonly OrganizationRole[]).includes(role);
 }
+
+export function canReadPrivateSeekerAsset(input: {
+  requesterRole: "seeker" | "recruiter" | "admin";
+  isOwner: boolean;
+  hasSubmittedApplication: boolean;
+  profileOpenToVerifiedRecruiter?: boolean;
+}) {
+  if (input.requesterRole === "admin" || input.isOwner) return true;
+  return (
+    input.requesterRole === "recruiter" &&
+    (input.hasSubmittedApplication || Boolean(input.profileOpenToVerifiedRecruiter))
+  );
+}

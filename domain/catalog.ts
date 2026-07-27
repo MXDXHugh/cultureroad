@@ -81,6 +81,22 @@ export const PAY_PERIODS = [
   ["project", "项目", "project"],
 ] as const;
 
+const intrinsicallyCulturalFunctionIds = new Set(
+  Array.from({ length: 10 }, (_, index) => `func-${index + 1}`),
+);
+const explicitCultureContext =
+  /(艺术|文化|创意|策展|展览|博物馆|遗产|出版|影像|剧场|舞蹈|音乐|档案|art|cultur|creative|curat|museum|heritage|publishing|film|theatre|dance|music|archive)/i;
+
+export function isCulturalFunctionForNonCulturalOrganization(
+  functionId: string,
+  text: string,
+) {
+  return (
+    intrinsicallyCulturalFunctionIds.has(functionId) ||
+    (functionId === "func-11" && explicitCultureContext.test(text))
+  );
+}
+
 export function optionLabel(
   options: readonly (readonly [string, string, string])[],
   value: string,

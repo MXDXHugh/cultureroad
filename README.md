@@ -28,7 +28,7 @@ Windows PowerShell 可用 `Copy-Item .env.example .env.local`。首次请求会�
 ## 数据库与存储
 
 - 权威模型：[db/schema.ts](./db/schema.ts)
-- SQL 迁移：[drizzle/0000_lowly_mariko_yashida.sql](./drizzle/0000_lowly_mariko_yashida.sql)
+- SQL 迁移：`drizzle/0000` 至当前 `drizzle/meta/_journal.json` 所列版本
 - 本地幂等启动与 Demo seed：[db/bootstrap.ts](./db/bootstrap.ts)
 - Sites 能力声明：[.openai/hosting.json](./.openai/hosting.json)
 
@@ -48,6 +48,7 @@ npm run lint
 npm test
 npm run build
 npm run test:e2e
+npm run env:check
 ```
 
 `tests/unit` 验证行业准入、薪酬与截止日期、职位状态机、权限、密码哈希和支付 Webhook；`tests/e2e` 验证公开搜索、鉴权边界与核心可访问性。
@@ -69,6 +70,8 @@ npm run test:e2e
 `SHOW_LOCAL_EMAIL_ACTIONS=true`，此时验证/重置链接只显示在预览页面，所有事件仍写入数据库通知
 outbox；公开上线必须改为 `provider` 并配置真实事务邮件服务。
 
+在 CI/生产预检中设置 `ENV_STRICT=true` 后运行 `npm run env:check`，它会拒绝 HTTP/示例域名、未启用 CAPTCHA、缺少真实邮件 provider、短 cron secret 以及启用支付却缺少 Stripe secret 的配置。
+
 ## 核心行为
 
 - 访客只能读取已发布、未暂停、未删除且有效期内的公开职位。
@@ -82,8 +85,12 @@ outbox；公开上线必须改为 `provider` 并配置真实事务邮件服务�
 ## 文档
 
 - [实施进度](./docs/implementation-plan.md)
+- [信息架构](./docs/information-architecture.md)
+- [核心用户流程](./docs/user-flows.md)
 - [架构说明](./docs/architecture.md)
 - [权限矩阵](./docs/permissions.md)
 - [审核政策](./docs/moderation-policy.md)
+- [生产部署](./docs/deployment.md)
+- [备份与回滚](./docs/backup-and-rollback.md)
 
 政策页面与仓库文档都是通用产品草案，不构成法律意见。上线前必须按首发司法辖区完成劳动、招聘、隐私、消费者保护、无障碍与税务审查。

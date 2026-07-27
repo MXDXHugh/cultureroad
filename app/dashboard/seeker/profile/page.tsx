@@ -1,4 +1,6 @@
 import { ensureDatabase } from "@/db/bootstrap";
+import { EMPLOYMENT_TYPES, WORK_MODES } from "@/domain/catalog";
+import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
 
@@ -11,17 +13,21 @@ export default async function SeekerProfilePage({ searchParams }: Props) {
     searchParams,
   ]);
   const db = await ensureDatabase();
-  const profile = await db
-    .prepare(
-      `SELECT p.display_name AS displayName, s.professional_title AS professionalTitle,
-       s.country, s.city, s.bio, s.skills_json AS skillsJson, s.languages_json AS languagesJson,
-       s.work_authorization AS workAuthorization, s.available_from AS availableFrom,
-       s.website_url AS websiteUrl, s.visibility
-       FROM user_profiles p JOIN seeker_profiles s ON s.user_id = p.user_id
-       WHERE p.user_id = ?`,
-    )
-    .bind(user.id)
-    .first<{
+  const [profile, disciplines, functions] = await Promise.all([
+    db
+      .prepare(
+        `SELECT p.display_name AS displayName, s.professional_title AS professionalTitle,
+         s.country, s.city, s.bio, s.skills_json AS skillsJson, s.languages_json AS languagesJson,
+         s.target_disciplines_json AS targetDisciplinesJson,
+         s.target_functions_json AS targetFunctionsJson, s.work_modes_json AS workModesJson,
+         s.employment_types_json AS employmentTypesJson,
+         s.work_authorization AS workAuthorization, s.available_from AS availableFrom,
+         s.website_url AS websiteUrl, s.visibility
+         FROM user_profiles p JOIN seeker_profiles s ON s.user_id = p.user_id
+         WHERE p.user_id = ?`,
+      )
+      .bind(user.id)
+      .first<{
       displayName: string;
       professionalTitle: string | null;
       country: string | null;
@@ -29,11 +35,28 @@ export default async function SeekerProfilePage({ searchParams }: Props) {
       bio: string | null;
       skillsJson: string;
       languagesJson: string;
+      targetDisciplinesJson: string;
+      targetFunctionsJson: string;
+      workModesJson: string;
+      employmentTypesJson: string;
       workAuthorization: string | null;
       availableFrom: string | null;
       websiteUrl: string | null;
       visibility: string;
-    }>();
+    }>(),
+    db
+      .prepare(
+        `SELECT id, name_zh AS nameZh, name_en AS nameEn
+         FROM disciplines WHERE is_active = 1 ORDER BY sort_order`,
+      )
+      .all<{ id: string; nameZh: string; nameEn: string }>(),
+    db
+      .prepare(
+        `SELECT id, name_zh AS nameZh, name_en AS nameEn
+         FROM job_functions WHERE is_active = 1 ORDER BY sort_order`,
+      )
+      .all<{ id: string; nameZh: string; nameEn: string }>(),
+  ]);
   const en = locale === "en";
   const saved = params.saved === "1";
   const error = typeof params.error === "string" ? params.error : "";
@@ -114,6 +137,70 @@ export default async function SeekerProfilePage({ searchParams }: Props) {
               defaultValue={safeList(profile?.languagesJson).join(", ")}
             />
           </div>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="targetDisciplines">{en ? "Target organization fields" : "目标组织领域"}</label>
+              <select
+                id="targetDisciplines"
+                name="targetDisciplines"
+                multiple
+                size={6}
+                defaultValue={safeList(profile?.targetDisciplinesJson)}
+              >
+                {disciplines.results.map((item) => (
+                  <option key={item.id} value={item.id}>{en ? item.nameEn : item.nameZh}</option>
+                ))}
+              </select>
+              <small>{en ? "Hold Ctrl/Command to select more than one." : "按住 Ctrl/Command 可多选。"}</small>
+            </div>
+            <div className="form-field">
+              <label htmlFor="targetFunctions">{en ? "Target job functions" : "目标职位职能"}</label>
+              <select
+                id="targetFunctions"
+                name="targetFunctions"
+                multiple
+                size={6}
+                defaultValue={safeList(profile?.targetFunctionsJson)}
+              >
+                {functions.results.map((item) => (
+                  <option key={item.id} value={item.id}>{en ? item.nameEn : item.nameZh}</option>
+                ))}
+              </select>
+              <small>{en ? "These are separate from organization fields." : "职位职能与组织领域分开保存。"}</small>
+            </div>
+          </div>
+          <fieldset className="choice-fieldset">
+            <legend>{en ? "Preferred work modes" : "期望工作方式"}</legend>
+            <div className="choice-grid">
+              {WORK_MODES.map(([value, zh, labelEn]) => (
+                <label className="checkbox-row" key={value}>
+                  <input
+                    type="checkbox"
+                    name="workModes"
+                    value={value}
+                    defaultChecked={safeList(profile?.workModesJson).includes(value)}
+                  />
+                  <span>{en ? labelEn : zh}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="choice-fieldset">
+            <legend>{en ? "Preferred employment types" : "期望工作类型"}</legend>
+            <div className="choice-grid">
+              {EMPLOYMENT_TYPES.map(([value, zh, labelEn]) => (
+                <label className="checkbox-row" key={value}>
+                  <input
+                    type="checkbox"
+                    name="employmentTypes"
+                    value={value}
+                    defaultChecked={safeList(profile?.employmentTypesJson).includes(value)}
+                  />
+                  <span>{en ? labelEn : zh}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="form-field">
             <label htmlFor="workAuthorization">{en ? "Work authorization" : "工作授权"}</label>
             <input
@@ -150,7 +237,7 @@ export default async function SeekerProfilePage({ searchParams }: Props) {
             </select>
           </div>
         </section>
-        <button className="button button-accent" type="submit">{en ? "Save profile" : "保存档案"}</button>
+        <SubmitButton className="button button-accent" pendingLabel={en ? "Saving…" : "保存中…"}>{en ? "Save profile" : "保存档案"}</SubmitButton>
       </form>
     </>
   );

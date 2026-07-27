@@ -2,10 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("访客可搜索并分享保持筛选状态的 URL", async ({ page }) => {
-  await page.goto("/jobs?q=Demo&mode=hybrid&sort=newest&page=1");
+  await page.goto("/jobs?q=Demo&workMode=hybrid&sort=newest&page=1");
   await expect(page).toHaveURL(/q=Demo/);
-  await expect(page.locator('input[name="q"]')).toHaveValue("Demo");
-  await expect(page.locator('select[name="mode"]')).toHaveValue("hybrid");
+  await expect(page.locator('input[name="q"]').first()).toHaveValue("Demo");
+  await expect(page.locator('select[name="workMode"]').first()).toHaveValue("hybrid");
   await expect(page.locator('select[name="sort"]')).toHaveValue("newest");
   await expect(page.getByRole("main")).toBeVisible();
 });

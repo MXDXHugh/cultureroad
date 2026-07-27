@@ -97,6 +97,13 @@ export type PublicOrganization = {
   verifiedAt: string | null;
 };
 
+export type TaxonomyOption = {
+  id: string;
+  slug: string;
+  nameZh: string;
+  nameEn: string;
+};
+
 const publicJobSelect = `
   SELECT
     j.id,
@@ -263,7 +270,7 @@ export async function searchJobs(input: JobSearchInput, pageSize = 10) {
 
 export async function getHomeData() {
   const db = await ensureDatabase();
-  const [jobs, organizations] = await Promise.all([
+  const [jobs, organizations, disciplines, resource] = await Promise.all([
     db
       .prepare(
         `${publicJobSelect}
@@ -290,10 +297,49 @@ export async function getHomeData() {
          LIMIT 4`,
       )
       .all<PublicOrganization>(),
+    db
+      .prepare(
+        `SELECT id, slug, name_zh AS nameZh, name_en AS nameEn
+         FROM disciplines WHERE is_active = 1 ORDER BY sort_order LIMIT 8`,
+      )
+      .all<TaxonomyOption>(),
+    db
+      .prepare(
+        `SELECT id, slug, title_zh AS titleZh, title_en AS titleEn,
+         excerpt_zh AS excerptZh, excerpt_en AS excerptEn, body_zh AS bodyZh,
+         body_en AS bodyEn, author_name AS authorName, published_at AS publishedAt
+         FROM resources WHERE status = 'published'
+         ORDER BY datetime(published_at) DESC LIMIT 1`,
+      )
+      .first<ResourceArticle>(),
   ]);
   return {
     jobs: jobs.results ?? [],
     organizations: organizations.results ?? [],
+    disciplines: disciplines.results ?? [],
+    resource,
+  };
+}
+
+export async function listActiveTaxonomy() {
+  const db = await ensureDatabase();
+  const [disciplines, functions] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, slug, name_zh AS nameZh, name_en AS nameEn
+         FROM disciplines WHERE is_active = 1 ORDER BY sort_order`,
+      )
+      .all<TaxonomyOption>(),
+    db
+      .prepare(
+        `SELECT id, slug, name_zh AS nameZh, name_en AS nameEn
+         FROM job_functions WHERE is_active = 1 ORDER BY sort_order`,
+      )
+      .all<TaxonomyOption>(),
+  ]);
+  return {
+    disciplines: disciplines.results ?? [],
+    functions: functions.results ?? [],
   };
 }
 
@@ -357,6 +403,7 @@ export async function getOrganizationBySlug(slug: string) {
        FROM organizations o
        LEFT JOIN disciplines d ON d.id = o.discipline_id
        WHERE o.slug = ? AND o.deleted_at IS NULL
+         AND o.verification_status = 'verified'
        LIMIT 1`,
     )
     .bind(slug)

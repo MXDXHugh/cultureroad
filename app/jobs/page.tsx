@@ -4,7 +4,7 @@ import { JobCard } from "@/components/JobCard";
 import { JobFilters } from "@/components/JobFilters";
 import { Pagination } from "@/components/Pagination";
 import { SearchBar } from "@/components/SearchBar";
-import { jobSearchSchema, searchJobs } from "@/db/repository";
+import { jobSearchSchema, listActiveTaxonomy, searchJobs } from "@/db/repository";
 import { getDictionary } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -35,9 +35,10 @@ export default async function JobsPage({ searchParams }: { searchParams: SearchP
   );
   const parsed = jobSearchSchema.safeParse(flat);
   const filters = parsed.success ? parsed.data : jobSearchSchema.parse({});
-  const [{ locale, dictionary }, results] = await Promise.all([
+  const [{ locale, dictionary }, results, taxonomy] = await Promise.all([
     getDictionary(),
     searchJobs(filters),
+    listActiveTaxonomy(),
   ]);
   const query = Object.fromEntries(
     Object.entries(flat).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
@@ -70,6 +71,8 @@ export default async function JobsPage({ searchParams }: { searchParams: SearchP
               locale={locale}
               filters={filters}
               idPrefix="mobile"
+              disciplines={taxonomy.disciplines}
+              functions={taxonomy.functions}
             />
           </aside>
         </details>
@@ -77,29 +80,40 @@ export default async function JobsPage({ searchParams }: { searchParams: SearchP
         <div className="jobs-layout">
           <aside className="sidebar desktop-filter" aria-label={dictionary.jobs.filters}>
             <h2>{dictionary.jobs.filters}</h2>
-            <JobFilters dictionary={dictionary} locale={locale} filters={filters} />
+            <JobFilters
+              dictionary={dictionary}
+              locale={locale}
+              filters={filters}
+              disciplines={taxonomy.disciplines}
+              functions={taxonomy.functions}
+            />
           </aside>
           <section aria-labelledby="results-heading">
             <div className="results-toolbar">
               <p id="results-heading" aria-live="polite">
                 <strong>{results.total}</strong> {dictionary.jobs.results}
               </p>
-              <form action="/jobs" method="get">
-                {Object.entries(query)
-                  .filter(([key]) => !["sort", "page"].includes(key))
-                  .map(([key, value]) => (
-                    <input key={key} type="hidden" name={key} value={value} />
-                  ))}
-                <label htmlFor="sort">{dictionary.jobs.sort}</label>
-                <select id="sort" name="sort" defaultValue={filters.sort}>
-                  <option value="relevance">{dictionary.jobs.relevance}</option>
-                  <option value="newest">{dictionary.jobs.newest}</option>
-                  <option value="closing">{dictionary.jobs.closing}</option>
-                </select>
-                <button className="text-button" type="submit">
-                  {locale === "en" ? "Update" : "更新"}
-                </button>
-              </form>
+              <div className="results-actions">
+                <Link className="text-button" href={`/dashboard/seeker/searches?${new URLSearchParams(query)}`}>
+                  {dictionary.jobs.saveSearch}
+                </Link>
+                <form action="/jobs" method="get">
+                  {Object.entries(query)
+                    .filter(([key]) => !["sort", "page"].includes(key))
+                    .map(([key, value]) => (
+                      <input key={key} type="hidden" name={key} value={value} />
+                    ))}
+                  <label htmlFor="sort">{dictionary.jobs.sort}</label>
+                  <select id="sort" name="sort" defaultValue={filters.sort}>
+                    <option value="relevance">{dictionary.jobs.relevance}</option>
+                    <option value="newest">{dictionary.jobs.newest}</option>
+                    <option value="closing">{dictionary.jobs.closing}</option>
+                  </select>
+                  <button className="text-button" type="submit">
+                    {locale === "en" ? "Update" : "更新"}
+                  </button>
+                </form>
+              </div>
             </div>
 
             {results.jobs.length ? (
@@ -119,7 +133,7 @@ export default async function JobsPage({ searchParams }: { searchParams: SearchP
                   </Link>
                   <Link
                     className="button button-outline"
-                    href={`/auth/sign-in?returnTo=${encodeURIComponent(`/dashboard/seeker/searches/new?${new URLSearchParams(query)}`)}`}
+                    href={`/auth/sign-in?returnTo=${encodeURIComponent(`/dashboard/seeker/searches?${new URLSearchParams(query)}`)}`}
                   >
                     {dictionary.jobs.saveSearch}
                   </Link>

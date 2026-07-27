@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireOrganizationRole, requireUser } from "@/lib/auth";
 import { getDictionary } from "@/lib/i18n";
@@ -31,6 +32,9 @@ export default async function VerifyOrganizationPage({ searchParams }: Props) {
     <>
       <header className="dashboard-header">
         <div>
+          <Link className="back-link" href="/dashboard/recruiter/organization">
+            ← {en ? "Back to organization" : "返回组织管理"}
+          </Link>
           <p className="section-kicker">Verification request</p>
           <h1>{organization.name}</h1>
         </div>

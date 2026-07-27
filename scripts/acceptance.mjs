@@ -85,7 +85,7 @@ assert(homeHtml.includes("CulturePath"), "首页渲染品牌");
 assert(homeHtml.includes("Demo"), "首页渲染明确 Demo 数据");
 assert(homeHtml.includes("/jobs?"), "首页搜索连接真实职位路由");
 
-const search = await request("/jobs?q=Demo&mode=hybrid&sort=newest&page=1");
+const search = await request("/jobs?q=Demo&workMode=hybrid&sort=newest&page=1");
 const searchHtml = await search.text();
 assert(search.status === 200, "组合筛选返回 200");
 assert(searchHtml.includes('name="q"'), "筛选状态写入表单");
@@ -172,6 +172,33 @@ assert(organizationCreate.status === 303, "招聘方创建组织写入数据库"
 const organizationLocation = organizationCreate.headers.get("location") ?? "";
 const organizationId = new URL(organizationLocation, baseUrl).searchParams.get("organization") ?? "";
 assert(Boolean(organizationId), "创建组织返回可继续验证的真实标识");
+
+const recruiterAutosave = await request("/api/jobs/autosave", {
+  method: "PUT",
+  headers: {
+    cookie: recruiterCookie,
+    origin: baseUrl,
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({
+    organizationId,
+    payload: { organizationId, title: `Autosaved role ${marker}` },
+  }),
+});
+assert(recruiterAutosave.status === 200, "招聘方职位表单自动保存写入受保护数据库");
+const seekerAutosave = await request("/api/jobs/autosave", {
+  method: "PUT",
+  headers: {
+    cookie: seekerCookie,
+    origin: baseUrl,
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({
+    organizationId,
+    payload: { organizationId, title: "Unauthorized autosave" },
+  }),
+});
+assert(seekerAutosave.status === 403, "求职者不能写入招聘组织职位自动保存");
 
 const unverifiedAttempt = await request("/api/jobs", {
   method: "POST",
@@ -264,6 +291,14 @@ const privateResume = await request(`/api/private-files/resumes/${resumeId}`, {
   headers: { cookie: seekerCookie },
 });
 assert(privateResume.status === 200 && privateResume.headers.get("cache-control")?.includes("no-store"), "本人通过授权路由短时读取私有简历");
+const recruiterBeforeApplication = await request(`/api/private-files/resumes/${resumeId}`, {
+  headers: { cookie: recruiterCookie },
+});
+assert(
+  recruiterBeforeApplication.status === 403,
+  "尚未收到已提交申请的招聘方不能读取求职者简历",
+  `status ${recruiterBeforeApplication.status}`,
+);
 
 const invalidResumeForm = new FormData();
 invalidResumeForm.set("name", "Invalid file");
@@ -300,6 +335,14 @@ const applicationSubmit = await request(`/api/applications/${applicationId}/subm
   headers: { cookie: seekerCookie, origin: baseUrl },
 });
 assert(applicationSubmit.status === 303, "求职者提交内部申请");
+const recruiterAfterApplication = await request(`/api/private-files/resumes/${resumeId}`, {
+  headers: { cookie: recruiterCookie },
+});
+assert(
+  recruiterAfterApplication.status === 200,
+  "招聘方仅在收到已提交申请后可读取对应简历",
+  `status ${recruiterAfterApplication.status}`,
+);
 
 const internalNoteText = `INTERNAL-ONLY-${marker}`;
 const internalNote = await request(`/api/recruiter/applications/${applicationId}/notes`, {

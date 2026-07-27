@@ -12,6 +12,7 @@ import {
   formatSalary,
   workModeLabel,
 } from "@/lib/format";
+import { getPublicSiteUrl } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -22,14 +23,14 @@ export async function generateMetadata({ params }: JobPageProps): Promise<Metada
   const job = await getJobBySlug(slug);
   if (!job) return { title: "职位未找到", robots: { index: false } };
   const archiveNoindexAt = new Date(job.applicationDeadline).getTime() + 30 * 86_400_000;
+  const indexable =
+    job.status === "published" ||
+    (job.status === "expired" && Date.now() < archiveNoindexAt);
   return {
     title: `${job.title} — ${job.organizationName}`,
     description: job.summary.slice(0, 155),
     alternates: { canonical: `/jobs/${job.slug}` },
-    robots:
-      job.status === "expired" && Date.now() >= archiveNoindexAt
-        ? { index: false, follow: true }
-        : { index: true, follow: true },
+    robots: { index: indexable, follow: true },
     openGraph: {
       type: "article",
       url: `/jobs/${job.slug}`,
@@ -49,6 +50,7 @@ export default async function JobDetailPage({ params }: JobPageProps) {
   const visibleStatus = deadlinePassed ? "expired" : job.status;
   const organizationName =
     locale === "en" && job.organizationNameEn ? job.organizationNameEn : job.organizationName;
+  const siteUrl = getPublicSiteUrl();
 
   const structuredData = {
     "@context": "https://schema.org",
@@ -62,6 +64,7 @@ export default async function JobDetailPage({ params }: JobPageProps) {
     hiringOrganization: {
       "@type": "Organization",
       name: organizationName,
+      url: `${siteUrl}/organizations/${job.organizationSlug}`,
       sameAs: job.organizationWebsite ?? undefined,
     },
     baseSalary: {
@@ -97,9 +100,9 @@ export default async function JobDetailPage({ params }: JobPageProps) {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "CulturePath", item: "/" },
-      { "@type": "ListItem", position: 2, name: dictionary.jobs.title, item: "/jobs" },
-      { "@type": "ListItem", position: 3, name: job.title, item: `/jobs/${job.slug}` },
+      { "@type": "ListItem", position: 1, name: "CulturePath", item: siteUrl },
+      { "@type": "ListItem", position: 2, name: dictionary.jobs.title, item: `${siteUrl}/jobs` },
+      { "@type": "ListItem", position: 3, name: job.title, item: `${siteUrl}/jobs/${job.slug}` },
     ],
   };
 

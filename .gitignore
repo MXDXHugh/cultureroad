@@ -47,3 +47,5 @@ dev.stdout.log
 dev.stderr.log
 playwright-report/
 test-results/
+/artifacts/
+.codex-dev.*.log

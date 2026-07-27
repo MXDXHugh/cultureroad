@@ -1,5 +1,9 @@
 import { env } from "cloudflare:workers";
-import { verificationRequestSchema } from "@/domain/organizations";
+import {
+  canTransitionOrganizationVerification,
+  type OrganizationVerificationStatus,
+  verificationRequestSchema,
+} from "@/domain/organizations";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser, requireOrganizationRole } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -32,14 +36,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       );
     }
     const db = await ensureDatabase();
-    const pending = await db
+    const [pending, organization] = await Promise.all([
+      db
       .prepare(
         `SELECT id FROM organization_verification_requests
          WHERE organization_id = ? AND status = 'pending' LIMIT 1`,
       )
       .bind(organizationId)
-      .first();
+      .first(),
+      db
+        .prepare(
+          `SELECT verification_status AS verificationStatus
+           FROM organizations WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+        )
+        .bind(organizationId)
+        .first<{ verificationStatus: OrganizationVerificationStatus }>(),
+    ]);
     if (pending) throw new Error("already_pending");
+    if (
+      !organization ||
+      !canTransitionOrganizationVerification(organization.verificationStatus, "pending")
+    ) {
+      throw new Error("illegal_transition");
+    }
     const requestId = crypto.randomUUID();
     const moderationId = crypto.randomUUID();
     const statements = [

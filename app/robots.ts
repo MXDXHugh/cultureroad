@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { getPublicSiteUrl } from "@/lib/env";
 
 export default function robots(): MetadataRoute.Robots {
-  const base = process.env.NEXT_PUBLIC_SITE_URL ?? "https://culturepath.example";
+  const base = getPublicSiteUrl();
   return {
     rules: {
       userAgent: "*",
-      allow: ["/", "/jobs/", "/organizations/", "/resources/", "/policies/"],
+      allow: ["/", "/jobs/", "/opportunities/", "/organizations/", "/resources/", "/policies/"],
       disallow: ["/api/", "/auth/", "/dashboard/", "/dev/", "/jobs?"],
     },
     sitemap: `${base}/sitemap.xml`,

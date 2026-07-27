@@ -1,6 +1,6 @@
 import { ensureDatabase } from "@/db/bootstrap";
 import { writeAuditLog } from "@/lib/audit";
-import { payloadHash, verifyStripeWebhook } from "@/lib/payments";
+import { paymentMatchesOrder, payloadHash, verifyStripeWebhook } from "@/lib/payments";
 
 type StripeEvent = {
   id: string;
@@ -11,6 +11,7 @@ type StripeEvent = {
       payment_status?: string;
       payment_intent?: string;
       amount_total?: number;
+      amount_refunded?: number;
       currency?: string;
       metadata?: { orderId?: string };
     };
@@ -57,6 +58,18 @@ export async function POST(request: Request) {
       const orderId = session?.metadata?.orderId;
       if (orderId && session?.payment_status === "paid") {
         const currency = (session.currency ?? "").toUpperCase();
+        const order = await db
+          .prepare("SELECT amount, currency, status FROM orders WHERE id = ? LIMIT 1")
+          .bind(orderId)
+          .first<{ amount: number; currency: string; status: string }>();
+        if (
+          !paymentMatchesOrder(order, {
+            amount: session.amount_total,
+            currency,
+          })
+        ) {
+          throw new Error("payment_order_mismatch");
+        }
         await db.batch([
           db
             .prepare(
@@ -78,6 +91,36 @@ export async function POST(request: Request) {
               currency,
             ),
         ]);
+      }
+    } else if (event.type === "charge.refunded") {
+      const charge = event.data?.object;
+      const providerPaymentId = charge?.payment_intent;
+      if (providerPaymentId) {
+        const payment = await db
+          .prepare(
+            `SELECT p.order_id AS orderId, p.amount
+             FROM payments p WHERE p.provider_payment_id = ? LIMIT 1`,
+          )
+          .bind(providerPaymentId)
+          .first<{ orderId: string; amount: number }>();
+        if (payment) {
+          const refunded = Math.max(0, Number(charge?.amount_refunded ?? 0));
+          const fullyRefunded = refunded >= payment.amount;
+          await db.batch([
+            db
+              .prepare(
+                `UPDATE payments SET status = ?, refund_amount = ?,
+                 updated_at = CURRENT_TIMESTAMP WHERE provider_payment_id = ?`,
+              )
+              .bind(fullyRefunded ? "refunded" : "partially_refunded", refunded, providerPaymentId),
+            db
+              .prepare(
+                `UPDATE orders SET status = ?,
+                 updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'paid'`,
+              )
+              .bind(fullyRefunded ? "refunded" : "partially_refunded", payment.orderId),
+          ]);
+        }
       }
     }
     await db

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ensureDatabase } from "@/db/bootstrap";
+import { canReadPrivateSeekerAsset } from "@/domain/permissions";
 import { getChatGPTUser } from "@/app/chatgpt-auth";
 import { randomToken, sha256 } from "./security";
 
@@ -157,26 +158,50 @@ export async function requireOrganizationRole(
 
 export async function canAccessResume(user: AppUser, resumeId: string) {
   const db = await ensureDatabase();
-  if (user.role === "admin") return true;
   const own = await db
     .prepare("SELECT id FROM resumes WHERE id = ? AND user_id = ? AND deleted_at IS NULL")
     .bind(resumeId, user.id)
     .first();
-  if (own) return true;
-  if (user.role !== "recruiter") return false;
-  const authorized = await db
-    .prepare(
-      `SELECT a.id
-       FROM applications a
-       JOIN jobs j ON j.id = a.job_id
-       JOIN organization_members m ON m.organization_id = j.organization_id
-       WHERE a.resume_id = ? AND a.status = 'submitted'
-         AND m.user_id = ? AND m.accepted_at IS NOT NULL
-       LIMIT 1`,
-    )
-    .bind(resumeId, user.id)
-    .first();
-  return Boolean(authorized);
+  const authorized =
+    user.role === "recruiter"
+      ? await db
+          .prepare(
+            `SELECT a.id
+             FROM applications a
+             JOIN jobs j ON j.id = a.job_id
+             JOIN organization_members m ON m.organization_id = j.organization_id
+             WHERE a.resume_id = ? AND a.status = 'submitted'
+               AND m.user_id = ? AND m.accepted_at IS NOT NULL
+             LIMIT 1`,
+          )
+          .bind(resumeId, user.id)
+          .first()
+      : null;
+  const openProfile =
+    user.role === "recruiter"
+      ? await db
+          .prepare(
+            `SELECT r.id
+             FROM resumes r
+             JOIN seeker_profiles s ON s.user_id = r.user_id
+             WHERE r.id = ? AND s.visibility = 'verified_recruiters'
+               AND EXISTS (
+                 SELECT 1 FROM organization_members m
+                 JOIN organizations o ON o.id = m.organization_id
+                 WHERE m.user_id = ? AND m.accepted_at IS NOT NULL
+                   AND o.verification_status = 'verified' AND o.deleted_at IS NULL
+               )
+             LIMIT 1`,
+          )
+          .bind(resumeId, user.id)
+          .first()
+      : null;
+  return canReadPrivateSeekerAsset({
+    requesterRole: user.role,
+    isOwner: Boolean(own),
+    hasSubmittedApplication: Boolean(authorized),
+    profileOpenToVerifiedRecruiter: Boolean(openProfile),
+  });
 }
 
 export class AuthorizationError extends Error {

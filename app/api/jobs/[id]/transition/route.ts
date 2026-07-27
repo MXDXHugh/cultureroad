@@ -1,4 +1,5 @@
 import { canTransitionJob, evaluateJobEligibility, type JobStatus } from "@/domain/jobs";
+import { isCulturalFunctionForNonCulturalOrganization } from "@/domain/catalog";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser, requireOrganizationRole } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -15,6 +16,10 @@ const recruiterTransitions = new Set([
   "paused:closed",
   "closed:archived",
   "expired:archived",
+  "closed:draft",
+  "expired:draft",
+  "archived:draft",
+  "rejected:draft",
 ]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -55,7 +60,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         salaryMin: Number(job.salary_min),
         salaryMax: Number(job.salary_max),
         organizationIsCultural: Boolean(job.organizationIsCultural),
-        functionIsCultural: !["func-16", "func-17", "func-18"].includes(String(job.function_id)),
+        functionIsCultural: isCulturalFunctionForNonCulturalOrganization(
+          String(job.function_id),
+          `${String(job.title)}\n${String(job.summary)}\n${String(job.responsibilities)}`,
+        ),
         externalApplicationUrl: String(job.external_application_url || ""),
         applicationEmail: String(job.application_email || ""),
       });

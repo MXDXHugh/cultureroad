@@ -1,5 +1,36 @@
 import { z } from "zod";
 
+export const ORGANIZATION_VERIFICATION_STATUSES = [
+  "not_submitted",
+  "pending",
+  "needs_information",
+  "verified",
+  "rejected",
+  "suspended",
+] as const;
+
+export type OrganizationVerificationStatus =
+  (typeof ORGANIZATION_VERIFICATION_STATUSES)[number];
+
+export const LEGAL_ORGANIZATION_VERIFICATION_TRANSITIONS: Record<
+  OrganizationVerificationStatus,
+  OrganizationVerificationStatus[]
+> = {
+  not_submitted: ["pending"],
+  pending: ["needs_information", "verified", "rejected", "suspended"],
+  needs_information: ["pending"],
+  verified: ["needs_information", "suspended"],
+  rejected: ["pending"],
+  suspended: ["pending", "verified", "rejected"],
+};
+
+export function canTransitionOrganizationVerification(
+  from: OrganizationVerificationStatus,
+  to: OrganizationVerificationStatus,
+) {
+  return LEGAL_ORGANIZATION_VERIFICATION_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
 export const organizationSchema = z.object({
   name: z.string().trim().min(2).max(140),
   nameEn: z.string().trim().max(140).optional().default(""),

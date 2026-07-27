@@ -1,6 +1,7 @@
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireApiUser } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { emailLayout, notifyUser } from "@/lib/email";
 import { redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit } from "@/lib/security";
 
@@ -72,25 +73,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         )
         .bind(crypto.randomUUID(), id, user.id),
     ];
-    for (const recruiter of recruiters.results) {
-      statements.push(
-        db
-          .prepare(
-            `INSERT INTO notifications
-             (id, user_id, type, title, body, action_url, idempotency_key)
-             VALUES (?, ?, 'new_application', ?, ?, ?, ?)`,
-          )
-          .bind(
-            crypto.randomUUID(),
-            recruiter.userId,
-            `新申请：${application.jobTitle}`,
-            `${user.displayName} 提交了新的职位申请。`,
-            `/dashboard/recruiter/applications?application=${id}`,
-            `new-application:${id}:${recruiter.userId}`,
-          ),
-      );
-    }
     await db.batch(statements);
+    for (const recruiter of recruiters.results) {
+      const actionPath = `/dashboard/recruiter/applications?application=${id}`;
+      const actionUrl = new URL(actionPath, request.url).toString();
+      const subject = `新申请：${application.jobTitle}`;
+      const body = `${user.displayName} 提交了新的职位申请。`;
+      await notifyUser({
+        userId: recruiter.userId,
+        type: "new_application",
+        subject,
+        text: `${body}\n${actionUrl}`,
+        html: emailLayout(subject, body, actionUrl),
+        actionUrl: actionPath,
+        idempotencyKey: `new-application:${id}:${recruiter.userId}`,
+        preference: "application_updates",
+      });
+    }
     await writeAuditLog({
       request,
       actorUserId: user.id,
