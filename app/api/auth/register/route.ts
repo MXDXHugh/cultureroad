@@ -1,6 +1,6 @@
 import { registrationSchema } from "@/domain/auth";
 import { ensureDatabase } from "@/db/bootstrap";
-import { emailLayout, sendTransactionalEmail } from "@/lib/email";
+import { canShowLocalEmailAction, emailLayout, sendTransactionalEmail } from "@/lib/email";
 import { writeAuditLog } from "@/lib/audit";
 import {
   assertSameOrigin,
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
 
     const target = new URL("/auth/check-email", request.url);
     target.searchParams.set("email", parsed.data.email);
-    if (process.env.NODE_ENV === "development") target.searchParams.set("action", actionUrl);
+    if (canShowLocalEmailAction()) target.searchParams.set("action", actionUrl);
     return redirectResponse(request, `${target.pathname}${target.search}`);
   } catch (error) {
     const message =

@@ -1,7 +1,7 @@
 import { forgotPasswordSchema } from "@/domain/auth";
 import { ensureDatabase } from "@/db/bootstrap";
 import { writeAuditLog } from "@/lib/audit";
-import { emailLayout, sendTransactionalEmail } from "@/lib/email";
+import { canShowLocalEmailAction, emailLayout, sendTransactionalEmail } from "@/lib/email";
 import { formString, redirectError, redirectResponse } from "@/lib/route";
 import { assertSameOrigin, enforceRateLimit, randomToken, RateLimitError, sha256 } from "@/lib/security";
 
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
         targetType: "user",
         targetId: user.id,
       });
-      if (process.env.NODE_ENV === "development") target.searchParams.set("action", actionUrl);
+      if (canShowLocalEmailAction()) target.searchParams.set("action", actionUrl);
     }
     return redirectResponse(request, `${target.pathname}${target.search}`);
   } catch (error) {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthShell } from "@/components/AuthShell";
 import { getDictionary } from "@/lib/i18n";
+import { canShowLocalEmailAction } from "@/lib/email";
 
 export const metadata: Metadata = { title: "重置密码", robots: { index: false } };
 
@@ -12,7 +13,7 @@ export default async function ForgotPasswordPage({ searchParams }: Props) {
   const sent = params.sent === "1";
   const error = typeof params.error === "string" ? params.error : "";
   const developmentAction =
-    typeof params.action === "string" && process.env.NODE_ENV === "development"
+    typeof params.action === "string" && canShowLocalEmailAction()
       ? params.action
       : "";
   const { locale } = await getDictionary();

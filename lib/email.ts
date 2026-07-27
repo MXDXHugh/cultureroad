@@ -32,11 +32,14 @@ export async function sendTransactionalEmail(message: EmailMessage) {
 
   const endpoint = process.env.TRANSACTIONAL_EMAIL_ENDPOINT;
   const apiKey = process.env.TRANSACTIONAL_EMAIL_API_KEY;
-  if (!endpoint || !apiKey) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("事务邮件服务尚未配置。");
-    }
+  const deliveryMode =
+    process.env.TRANSACTIONAL_EMAIL_MODE ??
+    (process.env.NODE_ENV === "development" ? "local" : "provider");
+  if (deliveryMode === "local") {
     return { delivery: "local_outbox" as const };
+  }
+  if (!endpoint || !apiKey) {
+    throw new Error("事务邮件服务尚未配置。");
   }
 
   const response = await fetch(endpoint, {
@@ -55,6 +58,14 @@ export async function sendTransactionalEmail(message: EmailMessage) {
   });
   if (!response.ok) throw new Error("事务邮件发送失败。");
   return { delivery: "provider" as const };
+}
+
+export function canShowLocalEmailAction() {
+  return (
+    process.env.NODE_ENV === "development" ||
+    (process.env.TRANSACTIONAL_EMAIL_MODE === "local" &&
+      process.env.SHOW_LOCAL_EMAIL_ACTIONS === "true")
+  );
 }
 
 export function emailLayout(title: string, body: string, actionUrl?: string) {

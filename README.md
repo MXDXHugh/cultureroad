@@ -65,6 +65,10 @@ npm run test:e2e
 
 不得将真实密钥写入仓库。Sites 部署时通过运行时 secret 管理配置。
 
+私有预览可显式设置 `TRANSACTIONAL_EMAIL_MODE=local` 与
+`SHOW_LOCAL_EMAIL_ACTIONS=true`，此时验证/重置链接只显示在预览页面，所有事件仍写入数据库通知
+outbox；公开上线必须改为 `provider` 并配置真实事务邮件服务。
+
 ## 核心行为
 
 - 访客只能读取已发布、未暂停、未删除且有效期内的公开职位。

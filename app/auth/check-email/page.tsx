@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthShell } from "@/components/AuthShell";
 import { getDictionary } from "@/lib/i18n";
+import { canShowLocalEmailAction } from "@/lib/email";
 
 export const metadata: Metadata = { title: "验证邮箱", robots: { index: false } };
 
@@ -10,7 +11,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 export default async function CheckEmailPage({ searchParams }: Props) {
   const params = await searchParams;
   const action =
-    typeof params.action === "string" && process.env.NODE_ENV === "development"
+    typeof params.action === "string" && canShowLocalEmailAction()
       ? params.action
       : "";
   const email = typeof params.email === "string" ? params.email : "";
