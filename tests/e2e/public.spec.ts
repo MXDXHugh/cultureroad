@@ -37,6 +37,10 @@ test("移动端仍保留搜索、主内容与职位操作入口", async ({ page 
   await page.goto("/");
   await expect(page.locator('form[action="/jobs"]')).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
+  const homeOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(homeOverflow).toBeLessThanOrEqual(1);
   await page.goto("/jobs/curatorial-producer-fold-demo");
   await expect(page.locator(".job-action-bar")).toBeVisible();
 });

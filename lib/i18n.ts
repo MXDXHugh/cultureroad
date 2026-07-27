@@ -24,8 +24,9 @@ export const dictionaries = {
     home: {
       eyebrow: "艺术 · 文化 · 创意 · 遗产",
       title: "让有意义的文化工作，被认真地看见。",
-      value:
-        "连接创作者、策展人、技术人员、运营者与可信文化机构，也帮助非文化组织找到真正的创意人才。",
+      titleLine1: "让有意义的文化工作，",
+      titleLine2: "被认真地看见。",
+      value: "可信职位，透明薪酬，清楚申请。",
       searchTitle: "搜索艺术文化行业职位",
       keyword: "职位、机构或技能",
       location: "城市或国家 / 地区",
@@ -41,6 +42,11 @@ export const dictionaries = {
       recruiterTitle: "为文化工作找到真正理解它的人",
       recruiterBody: "验证组织、发布透明职位，与团队协作管理申请。",
       resource: "精选职业资源",
+      browseJobs: "浏览职位",
+      browseAllJobs: "浏览全部职位",
+      allFields: "全部领域",
+      viewOrganizations: "查看机构",
+      readGuide: "阅读指南",
     },
     jobs: {
       title: "艺术文化职位",
@@ -104,6 +110,9 @@ export const dictionaries = {
       contact: "联系",
       social: "社交链接",
       note: "艺途是独立的艺术文化职业平台。本网站中的示例机构与职位均明确标注为 Demo。",
+      start: "开始",
+      standards: "标准",
+      information: "信息",
     },
     common: {
       all: "全部",
@@ -140,8 +149,9 @@ export const dictionaries = {
     home: {
       eyebrow: "Arts · Culture · Creative · Heritage",
       title: "Serious opportunities for people who make culture matter.",
-      value:
-        "Connecting makers, curators, technicians and operators with trusted cultural organizations—and helping other employers find genuine creative talent.",
+      titleLine1: "Serious opportunities for people",
+      titleLine2: "who make culture matter.",
+      value: "Reviewed roles, transparent pay, clear applications.",
       searchTitle: "Search arts and culture jobs",
       keyword: "Role, organization or skill",
       location: "City or country / region",
@@ -157,6 +167,11 @@ export const dictionaries = {
       recruiterTitle: "Find people who understand cultural work",
       recruiterBody: "Verify your organization, publish transparent roles and review applications together.",
       resource: "Featured career resource",
+      browseJobs: "Browse jobs",
+      browseAllJobs: "Browse all jobs",
+      allFields: "All fields",
+      viewOrganizations: "View directory",
+      readGuide: "Read the guide",
     },
     jobs: {
       title: "Arts and culture jobs",
@@ -220,6 +235,9 @@ export const dictionaries = {
       contact: "Contact",
       social: "Social links",
       note: "CulturePath is an independent arts and culture careers platform. All sample organizations and jobs are labelled Demo.",
+      start: "Start",
+      standards: "Standards",
+      information: "Information",
     },
     common: {
       all: "All",

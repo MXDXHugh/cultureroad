@@ -16,39 +16,53 @@ export default async function HomePage() {
         <div className="container hero-grid">
           <div className="hero-copy">
             <p className="section-kicker">{dictionary.home.eyebrow}</p>
-            <h1>{dictionary.home.title}</h1>
+            <h1>
+              {locale === "en" ? (
+                dictionary.home.title
+              ) : (
+                <>
+                  <span>{dictionary.home.titleLine1}</span>
+                  <span>{dictionary.home.titleLine2}</span>
+                </>
+              )}
+            </h1>
             <p className="hero-value">{dictionary.home.value}</p>
           </div>
-          <aside className="hero-note" aria-label={locale === "en" ? "Platform standard" : "平台标准"}>
-            <span className="index-number">01</span>
-            <p>
-              {locale === "en"
-                ? "Transparent pay. Human review. Accessible applications."
-                : "薪酬透明 · 人工审核 · 可访问的申请流程"}
-            </p>
-          </aside>
+          <div className="hero-actions">
+            <Link className="button button-dark" href="/jobs">
+              {dictionary.home.browseJobs} <span aria-hidden="true">↗</span>
+            </Link>
+            <Link className="arrow-link" href="/opportunities">
+              {dictionary.nav.opportunities} <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
         <div className="container hero-search">
-          <h2>{dictionary.home.searchTitle}</h2>
           <SearchBar dictionary={dictionary} locale={locale} />
         </div>
       </section>
 
       <section className="section section-jobs">
         <div className="container">
-          <div className="section-heading">
+          <div className="section-heading home-section-heading">
+            <span className="section-number" aria-hidden="true">01</span>
             <div>
               <p className="section-kicker">Open roles / 公开职位</p>
               <h2>{dictionary.home.latest}</h2>
-              <p>{dictionary.home.latestIntro}</p>
             </div>
             <Link className="arrow-link" href="/jobs">
-              {locale === "en" ? "Browse all jobs" : "浏览全部职位"} <span aria-hidden="true">→</span>
+              {dictionary.home.browseAllJobs} <span aria-hidden="true">→</span>
             </Link>
           </div>
           <div className="job-list">
             {home.jobs.map((job) => (
-              <JobCard key={job.id} job={job} dictionary={dictionary} locale={locale} />
+              <JobCard
+                key={job.id}
+                job={job}
+                dictionary={dictionary}
+                locale={locale}
+                showSummary={false}
+              />
             ))}
           </div>
         </div>
@@ -56,16 +70,15 @@ export default async function HomePage() {
 
       <section className="section discipline-section">
         <div className="container">
-          <div className="section-heading">
+          <div className="section-heading home-section-heading">
+            <span className="section-number" aria-hidden="true">02</span>
             <div>
               <p className="section-kicker">Fields / 领域</p>
               <h2>{dictionary.home.disciplines}</h2>
             </div>
-            <p className="section-aside">
-              {locale === "en"
-                ? "A museum accountant and a tech-company visual designer both belong here—for different reasons."
-                : "“博物馆会计”和“科技公司视觉设计师”都可以在这里被准确表达。"}
-            </p>
+            <Link className="arrow-link" href="/jobs">
+              {dictionary.home.allFields} <span aria-hidden="true">→</span>
+            </Link>
           </div>
           <ol className="discipline-grid">
             {popular.map((item, index) => (
@@ -78,24 +91,20 @@ export default async function HomePage() {
               </li>
             ))}
           </ol>
-          <Link className="button button-outline" href="/jobs">
-            {locale === "en" ? "See all fields" : "查看全部领域"}
-          </Link>
         </div>
       </section>
 
       <section className="section verified-section">
         <div className="container">
-          <div className="section-heading">
+          <div className="section-heading home-section-heading">
+            <span className="section-number" aria-hidden="true">03</span>
             <div>
               <p className="section-kicker">Organizations / 机构</p>
               <h2>{dictionary.home.verified}</h2>
             </div>
-            <p className="section-aside">
-              {locale === "en"
-                ? "Verification is earned through review. It cannot be purchased."
-                : "真实性标识来自审核，不可通过付费直接购买。"}
-            </p>
+            <Link className="arrow-link" href="/organizations">
+              {dictionary.home.viewOrganizations} <span aria-hidden="true">→</span>
+            </Link>
           </div>
           <div className="organization-row">
             {home.organizations.map((organization, index) => (
@@ -157,9 +166,8 @@ export default async function HomePage() {
               <h2>{locale === "en" ? home.resource.titleEn : home.resource.titleZh}</h2>
             </div>
             <div>
-              <p>{locale === "en" ? home.resource.excerptEn : home.resource.excerptZh}</p>
               <Link className="arrow-link" href={`/resources/${home.resource.slug}`}>
-                {locale === "en" ? "Read the guide" : "阅读指南"} <span aria-hidden="true">→</span>
+                {dictionary.home.readGuide} <span aria-hidden="true">→</span>
               </Link>
             </div>
           </div>

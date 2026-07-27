@@ -13,11 +13,13 @@ export function JobCard({
   dictionary,
   locale,
   compact = false,
+  showSummary = true,
 }: {
   job: PublicJob;
   dictionary: Dictionary;
   locale: Locale;
   compact?: boolean;
+  showSummary?: boolean;
 }) {
   const organizationName =
     locale === "en" && job.organizationNameEn ? job.organizationNameEn : job.organizationName;
@@ -75,7 +77,7 @@ export function JobCard({
       </dl>
       {!compact && (
         <div className="job-card-footer">
-          <p>{job.summary}</p>
+          {showSummary && <p>{job.summary}</p>}
           <Link className="arrow-link" href={`/jobs/${job.slug}`}>
             {dictionary.jobs.viewJob} <span aria-hidden="true">↗</span>
           </Link>
